@@ -11,9 +11,21 @@ import {
   Volume2,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
-import type { SoundPackId, ThemeId, VideoPlayerMode } from '../types/models';
+import type { SoundPackId, ThemeId, UserSettings, VideoPlayerMode } from '../types/models';
 import { exportProfileSnapshot, importProfileSnapshot } from '../services/syncService';
 import { puzzleRepo } from '../modules/puzzles/PuzzleRepository';
+import { SHOP_ITEMS } from '../data/shopItems';
+
+const SOUND_PACK_OPTIONS: { value: SoundPackId; label: string }[] = [
+  { value: 'lichess-standard', label: 'Lichess Стандарт (классика, загружается из сети один раз)' },
+  { value: 'lichess-sfx', label: 'Lichess SFX' },
+  { value: 'lichess-piano', label: 'Lichess Piano' },
+  { value: 'lichess-nes', label: 'Lichess NES (8-бит)' },
+  { value: 'tactical-wood', label: 'Деревянная доска (синтез)' },
+  { value: 'crystal-synth', label: 'Кристальный синтезатор' },
+  { value: 'retro-8bit', label: '8-бит Аркада' },
+  { value: 'muted', label: 'Без звука' },
+];
 
 const THEMES: { id: ThemeId; name: string }[] = [
   { id: 'neon-chess', name: 'Obsidian Tactics (Neon)' },
@@ -36,7 +48,14 @@ export const SettingsPage: React.FC = () => {
     refreshProfile,
     pushToast,
     incrementAchievementProgress,
+    ownedItemIds,
   } = useAppStore();
+
+  /** A pack sold in the shop is only selectable once bought; 'muted' and packs without a shop item are always free */
+  const soundPackOwned = (pack: SoundPackId) => {
+    const item = SHOP_ITEMS.find((i) => i.category === 'soundPack' && i.targetValue === pack);
+    return !item || ownedItemIds.has(item.id);
+  };
 
   const [newProfileName, setNewProfileName] = useState('');
   const [syncMsg, setSyncMsg] = useState<string | null>(null);
@@ -164,10 +183,14 @@ export const SettingsPage: React.FC = () => {
               value={profile.settings.soundPack}
               onChange={(e) => updateSettings({ soundPack: e.target.value as SoundPackId })}
             >
-              <option value="tactical-wood">Деревянная доска (Турнирный)</option>
-              <option value="crystal-synth">Кристальный синтезатор</option>
-              <option value="retro-8bit">8-бит Аркада</option>
-              <option value="muted">Без звука</option>
+              {SOUND_PACK_OPTIONS.map((o) => {
+                const owned = soundPackOwned(o.value);
+                return (
+                  <option key={o.value} value={o.value} disabled={!owned && o.value !== profile.settings.soundPack}>
+                    {owned ? o.label : `${o.label} — в магазине`}
+                  </option>
+                );
+              })}
             </select>
           </div>
           <div>
@@ -277,14 +300,37 @@ export const SettingsPage: React.FC = () => {
         <div className="cq-card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Key size={18} color="var(--accent-gold)" />
-            <h3 className="cq-title-md">ИИ-Куратор (Gemini API) и Офлайн-кэш</h3>
+            <h3 className="cq-title-md">ИИ-Куратор и Офлайн-кэш</h3>
           </div>
           <p className="cq-muted" style={{ fontSize: '0.82rem' }}>
-            Опциональный ключ из Google AI Studio (хранится локально в браузере и никогда не попадает в код). Без ключа куратор работает локально через Stockfish 19.
+            Ключи хранятся только локально в этом браузере и не попадают в облачную синхронизацию. Без ключей куратор
+            объясняет позицию сам по расчётам Stockfish 19.
           </p>
+          <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>Кто объясняет позицию</label>
+          <select
+            className="cq-select"
+            value={profile.settings.curatorProvider ?? 'auto'}
+            onChange={(e) => updateSettings({ curatorProvider: e.target.value as UserSettings['curatorProvider'] })}
+          >
+            <option value="auto">Авто (Claude → Gemini → локально)</option>
+            <option value="claude">Claude (Anthropic)</option>
+            <option value="gemini">Gemini (Google)</option>
+            <option value="local">Только локальный разбор</option>
+          </select>
+          <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>Ключ Claude API (console.anthropic.com)</label>
           <input
             type="password"
             className="cq-input mono"
+            autoComplete="off"
+            value={profile.settings.anthropicApiKey ?? ''}
+            onChange={(e) => updateSettings({ anthropicApiKey: e.target.value })}
+            placeholder="sk-ant-... (ключ Claude API)"
+          />
+          <label style={{ fontSize: '0.8rem', fontWeight: 700 }}>Ключ Gemini API (Google AI Studio)</label>
+          <input
+            type="password"
+            className="cq-input mono"
+            autoComplete="off"
             value={profile.settings.geminiApiKey ?? ''}
             onChange={(e) => updateSettings({ geminiApiKey: e.target.value })}
             placeholder="AIzaSy... (ключ Gemini API)"

@@ -7,7 +7,7 @@ import { useAppStore } from '../store/useAppStore';
 import type { EventProgressRecord, Puzzle } from '../types/models';
 import { puzzleRepo } from '../modules/puzzles/PuzzleRepository';
 import { ChessBoard2D } from '../components/board/ChessBoard2D';
-import { stockfishClient } from '../workers/stockfishClient';
+import { stockfishClient, tryApplyUci } from '../workers/stockfishClient';
 import { audioVfx } from '../services/audioVfxService';
 import { contentCache } from '../services/contentCache';
 
@@ -77,6 +77,7 @@ export const EventsPage: React.FC = () => {
   const [playerHp, setPlayerHp] = useState(100);
   const [bossTaunt, setBossTaunt] = useState(cachedEvent?.boss.taunts.intro ?? '');
   const [botThinking, setBotThinking] = useState(false);
+  const [bossLastMove, setBossLastMove] = useState<{ from: string; to: string } | null>(null);
   const [stormTimer, setStormTimer] = useState(0);
   const [stormScore, setStormScore] = useState(0);
   const [stormPuzzle, setStormPuzzle] = useState<Puzzle | null>(null);
@@ -184,6 +185,7 @@ export const EventsPage: React.FC = () => {
     setBossHp(100);
     setPlayerHp(100);
     setBossTaunt('Удержи и реализуй этот ледяной ладейный эндшпиль за 10 ходов или доведи до мата!');
+    setBossLastMove(null);
     setActiveBoardMode({ kind: 'boss_stage2' });
   };
 
@@ -194,6 +196,7 @@ export const EventsPage: React.FC = () => {
     setBossHp(100);
     setPlayerHp(100);
     setBossTaunt(config?.boss.taunts.intro ?? '');
+    setBossLastMove(null);
     setActiveBoardMode({ kind: 'boss_stage3' });
   };
 
@@ -361,43 +364,64 @@ export const EventsPage: React.FC = () => {
 
     // Live Fight: Boss Stage 2 (Endgame) or Stage 3 (Full Duel)
     if (activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3') {
-      const mv = chessRef.current.move({ from, to, promotion: promo });
+      if (chessRef.current.turn() !== 'w') return false;
+      const mv = tryApplyUci(chessRef.current, `${from}${to}${promo ?? ''}`);
       if (!mv) return false;
       setFen(chessRef.current.fen());
-      audioVfx.playMove(pack, vol);
+      setBossLastMove({ from: mv.from, to: mv.to });
+      audioVfx.playMoveResult(pack, vol, mv, chessRef.current);
+      const stageNum = activeBoardMode.kind === 'boss_stage2' ? 2 : 3;
 
-      if (chessRef.current.isGameOver()) {
-        const won = chessRef.current.isCheckmate();
-        if (won || (activeBoardMode.kind === 'boss_stage2' && chessRef.current.isDraw())) {
+      const handleGameOver = async (): Promise<boolean> => {
+        const c = chessRef.current;
+        if (!c.isGameOver()) return false;
+        const playerMated = c.isCheckmate() && c.turn() === 'w';
+        const playerWon = c.isCheckmate() && c.turn() === 'b';
+        if (playerWon || (stageNum === 2 && c.isDraw())) {
           const pr = await ensureProgress();
-          const stageNum = activeBoardMode.kind === 'boss_stage2' ? 2 : 3;
           await db.eventsProgress.put({ ...pr, bossStageCleared: Math.max(pr.bossStageCleared, stageNum), updatedAt: Date.now() });
-          if (stageNum === 3 && won) await grantWinterSetRewards();
+          audioVfx.playGameEnd(pack, vol, playerWon ? 'win' : 'draw');
+          if (stageNum === 3) await grantWinterSetRewards();
           else pushToast({ title: 'Этап 2 против Ледяного Ферзя пройден!', kind: 'reward' });
-          setActiveBoardMode(null);
+        } else if (playerMated) {
+          audioVfx.playGameEnd(pack, vol, 'loss');
+          pushToast({ title: 'Ледяной Ферзь победил в этот раз', subtitle: 'Попробуй реванш — этапы сохранены!', kind: 'error' });
+        } else {
+          audioVfx.playGameEnd(pack, vol, 'draw');
+          pushToast({ title: 'Ничья с Ледяным Ферзём', subtitle: 'Для победы в финальном этапе нужен мат. Попробуй ещё раз!', kind: 'info' });
         }
+        setActiveBoardMode(null);
         return true;
-      }
+      };
+
+      if (await handleGameOver()) return true;
 
       // Boss Stockfish Move + HP bar update
       setBotThinking(true);
       try {
         const pr = await ensureProgress();
         const bossElo = pr.bossStageCleared >= 1 ? config.boss.weakenedElo : config.boss.baseElo;
-        const res = await stockfishClient.getBotMove(chessRef.current.fen(), { elo: bossElo, style: 'aggressive', movetimeMs: 550 });
-        if (res.uci) {
-          chessRef.current.move({ from: res.uci.slice(0, 2), to: res.uci.slice(2, 4), promotion: res.uci[4] });
+        const fenBefore = chessRef.current.fen();
+        const res = await stockfishClient.getBotMove(fenBefore, { elo: bossElo, style: 'aggressive', movetimeMs: 550 });
+        if (chessRef.current.fen() !== fenBefore) return true;
+        let bossMv = tryApplyUci(chessRef.current, res.uci);
+        if (!bossMv) {
+          const legal = chessRef.current.moves({ verbose: true });
+          const pick = legal[Math.floor(Math.random() * legal.length)];
+          if (pick) bossMv = tryApplyUci(chessRef.current, `${pick.from}${pick.to}${pick.promotion ?? ''}`);
+        }
+        if (bossMv) {
           setFen(chessRef.current.fen());
+          setBossLastMove({ from: bossMv.from, to: bossMv.to });
+          audioVfx.playMoveResult(pack, vol, bossMv, chessRef.current);
           const clampedEval = Math.max(-500, Math.min(500, res.evalWhiteCp));
           setBossHp(Math.round(50 - clampedEval / 12));
           setPlayerHp(Math.round(50 + clampedEval / 12));
           if (clampedEval > 180) setBossTaunt(config.boss.taunts.playerAdvantage);
           else if (clampedEval < -180) setBossTaunt(config.boss.taunts.bossAdvantage);
 
-          if (chessRef.current.isCheckmate()) {
-            pushToast({ title: 'Ледяной Ферзь победил в этот раз', subtitle: 'Попробуй реванш — этапы сохранены!', kind: 'error' });
-            setActiveBoardMode(null);
-          } else if (activeBoardMode.kind === 'boss_stage2' && chessRef.current.history().length >= 16) {
+          if (await handleGameOver()) return true;
+          if (stageNum === 2 && chessRef.current.history().length >= 16) {
             // Survived/converted 8 full moves in stage 2
             await db.eventsProgress.put({ ...pr, bossStageCleared: Math.max(pr.bossStageCleared, 2), updatedAt: Date.now() });
             pushToast({ title: 'Этап 2 пройден! Эндшпиль под контролем!', kind: 'reward' });
@@ -412,6 +436,17 @@ export const EventsPage: React.FC = () => {
 
     return false;
   };
+
+  // The solver's side stays fixed for the whole encounter (the board must not flip while the opponent replies)
+  const fenTurn = (f: string): 'w' | 'b' => (f.split(' ')[1] === 'b' ? 'b' : 'w');
+  const opposite = (c: 'w' | 'b'): 'w' | 'b' => (c === 'w' ? 'b' : 'w');
+  const eventSolverColor: 'w' | 'b' = !activeBoardMode
+    ? 'w'
+    : activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3'
+      ? 'w'
+      : activeBoardMode.kind === 'prologue'
+        ? fenTurn(config?.prologue.puzzles[activeBoardMode.idx]?.fen ?? fen)
+        : opposite(fenTurn(activeBoardMode.puzzle.fen));
 
   if (!profile || !config) return <div className="cq-card">Загрузка зимнего события 2026...</div>;
 
@@ -527,9 +562,13 @@ export const EventsPage: React.FC = () => {
           <div className="cq-board-workspace">
             <ChessBoard2D
               fen={fen}
-              orientation={activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3' ? 'w' : fen.split(' ')[1] === 'b' ? 'b' : 'w'}
+              orientation={eventSolverColor}
+              movableColor={eventSolverColor}
               pieceSet={profile.settings.pieceSet}
               moveEffect="frost-shatter"
+              showCoordinates={profile.settings.showCoordinates}
+              interactive={!botThinking}
+              lastMove={activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3' ? bossLastMove : null}
               onMoveAttempt={handleEventBoardMove}
             />
             <div className="cq-card">

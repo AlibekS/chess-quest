@@ -44,8 +44,10 @@
   /* Board defaults */
   --board-light: #cdd7e4;
   --board-dark: #495d78;
-  --board-last-move: rgba(245, 176, 65, 0.44);
-  --board-selected: rgba(20, 217, 196, 0.52);
+  /* Move highlights are drawn as a translucent layer *over* the square (Lichess palette) */
+  --board-last-move: rgba(155, 199, 0, 0.41);
+  --board-selected: rgba(20, 85, 30, 0.5);
+  --board-move-dest: rgba(20, 85, 30, 0.5);
   --board-check: radial-gradient(circle, rgba(255, 62, 85, 0.92) 0%, rgba(255, 62, 85, 0) 74%);
   --board-frame: #202d42;
 }
@@ -79,8 +81,6 @@ html[data-theme='classic-wood'] {
 
   --board-light: #edd6b4;
   --board-dark: #9c6a44;
-  --board-last-move: rgba(235, 186, 82, 0.48);
-  --board-selected: rgba(114, 212, 152, 0.5);
   --board-frame: #3e2818;
 }
 
@@ -113,8 +113,6 @@ html[data-theme='winter-ice'] {
 
   --board-light: #e2f2fc;
   --board-dark: #4c7ba3;
-  --board-last-move: rgba(255, 212, 121, 0.44);
-  --board-selected: rgba(109, 224, 255, 0.52);
   --board-frame: #204263;
 }
 
@@ -147,8 +145,6 @@ html[data-theme='sakura'] {
 
   --board-light: #f6e4ea;
   --board-dark: #8c5a6c;
-  --board-last-move: rgba(245, 198, 110, 0.48);
-  --board-selected: rgba(99, 223, 181, 0.48);
   --board-frame: #402632;
 }
 
@@ -182,8 +178,6 @@ html[data-theme='minimal-light'] {
 
   --board-light: #eef2f6;
   --board-dark: #6b849e;
-  --board-last-move: rgba(217, 119, 6, 0.35);
-  --board-selected: rgba(13, 148, 136, 0.38);
   --board-frame: #cbd5e1;
 }
 
@@ -220,8 +214,6 @@ html[data-theme='retro-pixel'] {
 
   --board-light: #e0ebc5;
   --board-dark: #4f7754;
-  --board-last-move: rgba(247, 208, 70, 0.46);
-  --board-selected: rgba(76, 201, 240, 0.5);
   --board-frame: #2f4835;
 }
 
@@ -261,8 +253,9 @@ html[data-board='arcade'] {
 html[data-colorblind='true'] {
   --board-light: #f2efe4;
   --board-dark: #3e6b9c;
-  --board-last-move: rgba(255, 193, 7, 0.55);
-  --board-selected: rgba(230, 97, 0, 0.55);
+  --board-last-move: rgba(255, 193, 7, 0.5);
+  --board-selected: rgba(230, 97, 0, 0.5);
+  --board-move-dest: rgba(230, 97, 0, 0.55);
 }
 
 /* Reduced motion */

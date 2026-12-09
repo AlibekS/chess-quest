@@ -36,7 +36,7 @@ export const InteractiveLessonBoard: React.FC<InteractiveLessonBoardProps> = ({
       if (!mv) return false;
       const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
       if (uci === step.expectedUci) {
-        audioVfx.playSuccess(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
+        audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
         const nextSet = new Set(solvedSteps);
         nextSet.add(stepIdx);
         setSolvedSteps(nextSet);
@@ -46,7 +46,7 @@ export const InteractiveLessonBoard: React.FC<InteractiveLessonBoardProps> = ({
         }
         return true;
       } else {
-        audioVfx.playError(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
+        audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
         setFeedback('Неплохая попытка, но в этой теме идея другая. Попробуй подсказку со стрелками!');
         return false;
       }

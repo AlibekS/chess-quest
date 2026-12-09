@@ -265,6 +265,23 @@ export const useAppStore = create<AppState>((set, get) => ({
       await db.profiles.put(active);
     }
 
+    // One-time switch from the earlier defaults (synth wood, then Lichess SFX) to the classic Lichess set
+    if (!active.settings.soundPackMigratedV3) {
+      const oldDefault = active.settings.soundPack === 'tactical-wood' || active.settings.soundPack === 'lichess-sfx';
+      active = {
+        ...active,
+        settings: {
+          ...active.settings,
+          soundPack: oldDefault ? 'lichess-standard' : active.settings.soundPack,
+          soundPackMigratedV2: true,
+          soundPackMigratedV3: true,
+        },
+        updatedAt: Date.now(),
+      };
+      await db.profiles.put(active);
+      profiles = profiles.map((p) => (p.id === active.id ? active : p));
+    }
+
     await seedStarterData(active);
     const inv = await db.inventory.where('userId').equals(active.id).toArray();
     const ownedIds = new Set(inv.filter((i) => !i.refunded).map((i) => i.itemId));

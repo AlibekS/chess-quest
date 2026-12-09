@@ -25,7 +25,7 @@ import type {
 } from '../types/models';
 import { ChessBoard2D } from '../components/board/ChessBoard2D';
 import { SkillRadar10 } from '../components/radar/SkillRadar10';
-import { stockfishClient } from '../workers/stockfishClient';
+import { stockfishClient, tryApplyUci } from '../workers/stockfishClient';
 import { analyzeCompletedGame, build10AxisRadar, type EcoEntry } from '../modules/diagnostic/MotifDetector';
 import { audioVfx } from '../services/audioVfxService';
 import { getMentorById } from '../data/characters';
@@ -57,8 +57,25 @@ export const DiagnosticPage: React.FC = () => {
   const [selectedAxis, setSelectedAxis] = useState<AxisScore | null>(null);
   const [inspectPos, setInspectPos] = useState<CriticalPosition | null>(null);
   const [ecoList, setEcoList] = useState<EcoEntry[]>([]);
+  const [drawPending, setDrawPending] = useState(false);
   const clocksHistoryRef = useRef<number[]>([]);
   const chessRef = useRef(new Chess());
+  // Mirrors of state for async callbacks (timers, engine promises) to avoid stale closures
+  const gameRef = useRef<GameRecord | null>(null);
+  const clocksRef = useRef<{ w: number; b: number }>({ w: 300_000, b: 300_000 });
+  const finishingRef = useRef(false);
+  const botBusyRef = useRef(false);
+  const restoredForProfileRef = useRef<string | null>(null);
+  const drawDeclinedAtPlyRef = useRef<number>(-100);
+
+  const setGame = (g: GameRecord | null) => {
+    gameRef.current = g;
+    setActiveGame(g);
+  };
+  const setClocks = (c: { w: number; b: number }) => {
+    clocksRef.current = c;
+    setClocksMs(c);
+  };
 
   const session = useLiveQuery(
     () => (profile ? db.diagnostics.where('userId').equals(profile.id).reverse().first() : undefined),
@@ -98,51 +115,70 @@ export const DiagnosticPage: React.FC = () => {
       .catch(() => {});
   }, []);
 
-  // Auto-restore in-progress diagnostic game across tab reloads!
+  // Auto-restore an in-progress diagnostic game after a tab reload (once per profile).
   useEffect(() => {
-    if (!profile || activeGame) return;
+    if (!profile || restoredForProfileRef.current === profile.id) return;
+    restoredForProfileRef.current = profile.id;
     db.games
       .where('userId')
       .equals(profile.id)
       .filter((g) => g.kind === 'diagnostic' && g.status === 'in_progress')
       .first()
       .then((unfinished) => {
-        if (unfinished) {
-          const c = new Chess();
-          if (unfinished.pgn) {
-            try {
-              c.loadPgn(unfinished.pgn);
-            } catch {
-              c.load(unfinished.fen);
-            }
-          } else {
+        if (!unfinished || gameRef.current) return;
+        const c = new Chess();
+        try {
+          if (unfinished.pgn) c.loadPgn(unfinished.pgn);
+          else c.load(unfinished.fen);
+        } catch {
+          try {
             c.load(unfinished.fen);
+          } catch {
+            return;
           }
-          chessRef.current = c;
-          setActiveGame(unfinished);
-          setFen(c.fen());
-          setClocksMs(unfinished.clocksMs);
         }
-      });
-  }, [profile?.id, activeGame]);
+        chessRef.current = c;
+        finishingRef.current = false;
+        const hist = c.history({ verbose: true });
+        const last = hist[hist.length - 1];
+        setLastMove(last ? { from: last.from, to: last.to } : null);
+        setGame(unfinished);
+        setFen(c.fen());
+        setClocks(unfinished.clocksMs);
+      })
+      .catch(() => {});
+  }, [profile?.id]);
+
+  const soundFor = () => ({
+    pack: profile?.settings.soundPack ?? 'lichess-standard',
+    vol: profile?.settings.soundVolume ?? 0.7,
+  });
+
+  const gameResultFromBoard = (): { result: '1-0' | '0-1' | '1/2-1/2'; termination: string } | null => {
+    const c = chessRef.current;
+    if (!c.isGameOver()) return null;
+    if (c.isCheckmate()) return { result: c.turn() === 'w' ? '0-1' : '1-0', termination: 'Мат' };
+    if (c.isStalemate()) return { result: '1/2-1/2', termination: 'Пат' };
+    if (c.isThreefoldRepetition()) return { result: '1/2-1/2', termination: 'Троекратное повторение' };
+    if (c.isInsufficientMaterial()) return { result: '1/2-1/2', termination: 'Недостаточно материала' };
+    return { result: '1/2-1/2', termination: 'Ничья (правило 50 ходов)' };
+  };
 
   // Clock ticker every 250ms while game is running
   useEffect(() => {
     if (!activeGame || activeGame.status !== 'in_progress') return;
     let lastTick = Date.now();
     const id = setInterval(() => {
+      if (finishingRef.current) return;
       const now = Date.now();
       const dt = now - lastTick;
       lastTick = now;
       const turn = chessRef.current.turn();
-      setClocksMs((prev) => {
-        const nextVal = Math.max(0, prev[turn] - dt);
-        const updated = { ...prev, [turn]: nextVal };
-        if (nextVal <= 0) {
-          finishActiveGame(turn === 'w' ? '0-1' : '1-0', 'Время вышло');
-        }
-        return updated;
-      });
+      const nextVal = Math.max(0, clocksRef.current[turn] - dt);
+      setClocks({ ...clocksRef.current, [turn]: nextVal });
+      if (nextVal <= 0) {
+        void finishActiveGame(turn === 'w' ? '0-1' : '1-0', 'Время вышло');
+      }
     }, 250);
     return () => clearInterval(id);
   }, [activeGame?.id, activeGame?.status]);
@@ -169,64 +205,83 @@ export const DiagnosticPage: React.FC = () => {
     return newSess;
   };
 
-  const triggerBotTurn = async (game: GameRecord, currentClocks: { w: number; b: number }) => {
-    if (chessRef.current.isGameOver()) return;
+  const triggerBotTurn = async () => {
+    const game = gameRef.current;
+    if (!game || game.status !== 'in_progress' || finishingRef.current || botBusyRef.current) return;
+    const c = chessRef.current;
+    if (c.isGameOver()) return;
     const botColor = game.playerColor === 'w' ? 'b' : 'w';
-    if (chessRef.current.turn() !== botColor) return;
+    if (c.turn() !== botColor) return;
 
+    botBusyRef.current = true;
     setBotThinking(true);
+    const fenAtStart = c.fen();
     try {
-      const res = await stockfishClient.getBotMove(chessRef.current.fen(), {
-        elo: game.botElo,
-        style: 'balanced',
-        movetimeMs: game.timeControl.baseSec <= 300 ? 520 : 820,
-      });
-      if (!res.uci) return;
-      const mv = chessRef.current.move({
-        from: res.uci.slice(0, 2),
-        to: res.uci.slice(2, 4),
-        promotion: res.uci[4],
-      });
-      if (mv) {
-        const nextClocks = {
-          ...currentClocks,
-          [botColor]: currentClocks[botColor] + game.timeControl.incSec * 1000,
-        };
-        clocksHistoryRef.current.push(nextClocks[botColor]);
-        setClocksMs(nextClocks);
-        setFen(chessRef.current.fen());
-        setLastMove({ from: mv.from, to: mv.to });
-
-        const pack = profile!.settings.soundPack;
-        const vol = profile!.settings.soundVolume;
-        if (chessRef.current.isCheckmate()) audioVfx.playCheckmate(pack, vol);
-        else if (chessRef.current.inCheck()) audioVfx.playCheck(pack, vol);
-        else if (mv.captured) audioVfx.playCapture(pack, vol);
-        else audioVfx.playMove(pack, vol);
-
-        const updatedGame: GameRecord = {
-          ...game,
-          pgn: chessRef.current.pgn(),
-          fen: chessRef.current.fen(),
-          clocksMs: nextClocks,
-          lastMoveTs: Date.now(),
-        };
-        await db.games.put(updatedGame);
-        setActiveGame(updatedGame);
-
-        if (chessRef.current.isGameOver()) {
-          const result = chessRef.current.isCheckmate()
-            ? chessRef.current.turn() === 'w'
-              ? '0-1'
-              : '1-0'
-            : '1/2-1/2';
-          await finishActiveGame(result, chessRef.current.isCheckmate() ? 'Мат' : 'Ничья');
-        }
+      let res = { uci: '', evalWhiteCp: 0 };
+      try {
+        res = await stockfishClient.getBotMove(fenAtStart, {
+          elo: game.botElo,
+          style: 'balanced',
+          movetimeMs: game.timeControl.baseSec <= 300 ? 520 : 820,
+        });
+      } catch {
+        // engine failure: fall back below
       }
+      // The game may have been finished/replaced while the engine was thinking
+      if (gameRef.current?.id !== game.id || finishingRef.current || chessRef.current.fen() !== fenAtStart) return;
+
+      let mv = tryApplyUci(chessRef.current, res.uci);
+      if (!mv) {
+        // Never leave the game stuck on the bot's turn
+        const legal = chessRef.current.moves({ verbose: true });
+        if (legal.length === 0) return;
+        const pick = legal[Math.floor(Math.random() * legal.length)];
+        mv = tryApplyUci(chessRef.current, `${pick.from}${pick.to}${pick.promotion ?? ''}`);
+      }
+      if (!mv) return;
+
+      const prevClocks = clocksRef.current;
+      const nextClocks = {
+        ...prevClocks,
+        [botColor]: prevClocks[botColor] + game.timeControl.incSec * 1000,
+      };
+      clocksHistoryRef.current.push(nextClocks[botColor]);
+      setClocks(nextClocks);
+      setFen(chessRef.current.fen());
+      setLastMove({ from: mv.from, to: mv.to });
+
+      const { pack, vol } = soundFor();
+      audioVfx.playMoveResult(pack, vol, mv, chessRef.current);
+
+      const updatedGame: GameRecord = {
+        ...game,
+        pgn: chessRef.current.pgn(),
+        fen: chessRef.current.fen(),
+        clocksMs: nextClocks,
+        lastMoveTs: Date.now(),
+      };
+      setGame(updatedGame);
+      await db.games.put(updatedGame);
+
+      const over = gameResultFromBoard();
+      if (over) await finishActiveGame(over.result, over.termination);
     } finally {
+      botBusyRef.current = false;
       setBotThinking(false);
     }
   };
+
+  // Watchdog: whenever it is the bot's turn in a live game and nobody is thinking, make it move.
+  // Covers restored games (tab reload on the bot's turn) and any engine hiccup.
+  useEffect(() => {
+    if (!activeGame || activeGame.status !== 'in_progress' || botThinking) return;
+    const botColor = activeGame.playerColor === 'w' ? 'b' : 'w';
+    if (chessRef.current.turn() !== botColor || chessRef.current.isGameOver()) return;
+    const t = setTimeout(() => {
+      void triggerBotTurn();
+    }, 200);
+    return () => clearTimeout(t);
+  }, [activeGame?.id, activeGame?.status, fen, botThinking]);
 
   const startDiagnosticSlot = async (slotIndex: number, isMiniRetake = false) => {
     if (!profile) return;
@@ -235,6 +290,8 @@ export const DiagnosticPage: React.FC = () => {
     const c = new Chess();
     chessRef.current = c;
     clocksHistoryRef.current = [];
+    finishingRef.current = false;
+    drawDeclinedAtPlyRef.current = -100;
 
     const initialClocks = { w: spec.baseSec * 1000, b: spec.baseSec * 1000 };
     const newGame: GameRecord = {
@@ -255,175 +312,202 @@ export const DiagnosticPage: React.FC = () => {
     };
 
     await db.games.put(newGame);
-    setActiveGame(newGame);
     setFen(c.fen());
     setLastMove(null);
-    setClocksMs(initialClocks);
-
-    if (spec.color === 'b') {
-      await triggerBotTurn(newGame, initialClocks);
-    }
+    setClocks(initialClocks);
+    setGame(newGame);
+    // If the bot has White, the watchdog effect makes its first move.
   };
 
   const finishActiveGame = async (result: '1-0' | '0-1' | '1/2-1/2', termination: string) => {
-    if (!activeGame || !profile || activeGame.status === 'completed') return;
+    const game = gameRef.current;
+    if (!game || !profile || game.status === 'completed' || finishingRef.current) return;
+    finishingRef.current = true;
     const completedBase: GameRecord = {
-      ...activeGame,
+      ...game,
       pgn: chessRef.current.pgn(),
       fen: chessRef.current.fen(),
-      clocksMs,
+      clocksMs: clocksRef.current,
       status: 'completed',
       result,
       termination,
     };
-    setActiveGame(null);
+    // Persist "completed" first so a reload can never resurrect the finished game
+    await db.games.put(completedBase);
+    setGame(null);
     setAnalyzingProgress(5);
 
-    const analysis = await analyzeCompletedGame({
-      pgn: completedBase.pgn || chessRef.current.pgn(),
-      playerColor: completedBase.playerColor,
-      clocksHistoryMs: clocksHistoryRef.current,
-      ecoList,
-      depth: 12,
-      onProgress: (p) => setAnalyzingProgress(p),
-    });
-
-    const analyzedGame: GameRecord = { ...completedBase, analysis };
-    await db.games.put(analyzedGame);
-
-    // Save pain positions directly into SRS "Работа над ошибками"
-    for (const crit of analysis.criticalPositions.slice(0, 3)) {
-      if (crit.bestMoveUci) {
-        const srsCard: SpacedRepetitionCard = {
-          id: `srs-diag-${analyzedGame.id}-${crit.ply}`,
-          userId: profile.id,
-          puzzleId: `diag-${analyzedGame.id}-${crit.ply}`,
-          fen: crit.fenBefore,
-          moves: [crit.bestMoveUci], // single player response card
-          themes: crit.motifs.length ? crit.motifs : ['defensiveMove'],
-          rating: profile.startRating + profile.settings.lichessOffset,
-          origin: 'diagnostic',
-          note: `Партия диагностики (ход ${Math.ceil(crit.ply / 2)}): вместо ${crit.moveSan} сильнее ${crit.bestMoveSan}`,
-          intervalIndex: 0,
-          nextReviewAt: Date.now(),
-          lapses: 1,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        };
-        await db.srsCards.put(srsCard);
-      }
-    }
-
-    // Update DiagnosticSession
-    const sess = await ensureSession();
     const playerWon =
       (completedBase.playerColor === 'w' && result === '1-0') ||
       (completedBase.playerColor === 'b' && result === '0-1');
     const playerLost =
       (completedBase.playerColor === 'w' && result === '0-1') ||
       (completedBase.playerColor === 'b' && result === '1-0');
-
-    const nextBotElo = playerWon
-      ? Math.min(2200, sess.botRatingElo + 75)
-      : playerLost
-        ? Math.max(1100, sess.botRatingElo - 70)
-        : sess.botRatingElo;
-
-    const updatedGameIds = Array.from(new Set([...sess.gameIds, analyzedGame.id]));
-    const allSessionGames = await db.games
-      .where('id')
-      .anyOf(updatedGameIds)
-      .toArray();
-
-    const radarData = build10AxisRadar(allSessionGames, extSnapshot ?? null, profile.startRating);
-    const nextSlot = Math.min(4, (completedBase.diagnosticSlot ?? sess.currentSlot) + 1);
-    const isCompleted = updatedGameIds.length >= 4 || nextSlot >= 4;
-
-    const updatedSession: DiagnosticSession = {
-      ...sess,
-      status: isCompleted ? 'completed' : 'in_progress',
-      currentSlot: nextSlot,
-      botRatingElo: nextBotElo,
-      gameIds: updatedGameIds,
-      ...radarData,
-      completedAt: isCompleted ? Date.now() : undefined,
-    };
-    await db.diagnostics.put(updatedSession);
-    setAnalyzingProgress(null);
-
-    await grantRewards({
-      coins: isCompleted ? 90 : 35,
-      xp: isCompleted ? 140 : 55,
-      reason: isCompleted ? 'Завершение полной Диагностики (4 партии)' : `Партия диагностики #${nextSlot}`,
-      sourceRef: analyzedGame.id,
+    const { pack, vol } = soundFor();
+    audioVfx.playGameEnd(pack, vol, playerWon ? 'win' : playerLost ? 'loss' : 'draw');
+    pushToast({
+      title: playerWon ? 'Победа!' : playerLost ? 'Поражение' : 'Ничья',
+      subtitle: `${termination} · ${result}. Stockfish анализирует партию…`,
+      kind: playerWon ? 'reward' : 'info',
     });
-    await updateQuestProgress('games_played', 1);
-    await unlockAchievement('ach-diag-1');
-    if (isCompleted) {
-      await unlockAchievement('ach-diag-full');
-      pushToast({
-        title: 'Рентген 100% готов!',
-        subtitle: `Рекомендована Ступень ${radarData.recommendedStepOrder}. Ступени 1–${radarData.recommendedStepOrder - 1} отмечены как освоенные.`,
-        kind: 'achievement',
+
+    try {
+      const analysis = await analyzeCompletedGame({
+        pgn: completedBase.pgn || chessRef.current.pgn(),
+        playerColor: completedBase.playerColor,
+        clocksHistoryMs: clocksHistoryRef.current,
+        ecoList,
+        depth: 12,
+        onProgress: (p) => setAnalyzingProgress(p),
       });
+
+      const analyzedGame: GameRecord = { ...completedBase, analysis };
+      await db.games.put(analyzedGame);
+
+      // Save pain positions directly into SRS "Работа над ошибками"
+      for (const crit of analysis.criticalPositions.slice(0, 3)) {
+        if (crit.bestMoveUci) {
+          const srsCard: SpacedRepetitionCard = {
+            id: `srs-diag-${analyzedGame.id}-${crit.ply}`,
+            userId: profile.id,
+            puzzleId: `diag-${analyzedGame.id}-${crit.ply}`,
+            fen: crit.fenBefore,
+            moves: [crit.bestMoveUci], // single player response card
+            themes: crit.motifs.length ? crit.motifs : ['defensiveMove'],
+            rating: profile.startRating + profile.settings.lichessOffset,
+            origin: 'diagnostic',
+            note: `Партия диагностики (ход ${Math.ceil(crit.ply / 2)}): вместо ${crit.moveSan} сильнее ${crit.bestMoveSan}`,
+            intervalIndex: 0,
+            nextReviewAt: Date.now(),
+            lapses: 1,
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          };
+          await db.srsCards.put(srsCard);
+        }
+      }
+
+      // Update DiagnosticSession
+      const sess = await ensureSession();
+      const nextBotElo = playerWon
+        ? Math.min(2200, sess.botRatingElo + 75)
+        : playerLost
+          ? Math.max(1100, sess.botRatingElo - 70)
+          : sess.botRatingElo;
+
+      const updatedGameIds = Array.from(new Set([...sess.gameIds, analyzedGame.id]));
+      const allSessionGames = await db.games.where('id').anyOf(updatedGameIds).toArray();
+
+      const radarData = build10AxisRadar(allSessionGames, extSnapshot ?? null, profile.startRating);
+      const nextSlot = Math.min(4, (completedBase.diagnosticSlot ?? sess.currentSlot) + 1);
+      const isCompleted = updatedGameIds.length >= 4 || nextSlot >= 4;
+
+      const updatedSession: DiagnosticSession = {
+        ...sess,
+        status: isCompleted ? 'completed' : 'in_progress',
+        currentSlot: nextSlot,
+        botRatingElo: nextBotElo,
+        gameIds: updatedGameIds,
+        ...radarData,
+        completedAt: isCompleted ? Date.now() : undefined,
+      };
+      await db.diagnostics.put(updatedSession);
+
+      await grantRewards({
+        coins: isCompleted ? 90 : 35,
+        xp: isCompleted ? 140 : 55,
+        reason: isCompleted ? 'Завершение полной Диагностики (4 партии)' : `Партия диагностики #${updatedGameIds.length}`,
+        sourceRef: analyzedGame.id,
+      });
+      await updateQuestProgress('games_played', 1);
+      await unlockAchievement('ach-diag-1');
+      if (isCompleted) {
+        await unlockAchievement('ach-diag-full');
+        pushToast({
+          title: 'Рентген 100% готов!',
+          subtitle: `Рекомендована Ступень ${radarData.recommendedStepOrder}. Ступени 1–${radarData.recommendedStepOrder - 1} отмечены как освоенные.`,
+          kind: 'achievement',
+        });
+      }
+    } catch (err) {
+      pushToast({
+        title: 'Не удалось проанализировать партию',
+        subtitle: err instanceof Error ? err.message : 'Партия сохранена, анализ можно повторить позже.',
+        kind: 'error',
+      });
+    } finally {
+      setAnalyzingProgress(null);
     }
   };
 
   const handlePlayerMove = (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
-    if (!activeGame || botThinking || chessRef.current.turn() !== activeGame.playerColor) return false;
-    try {
-      const mv = chessRef.current.move({ from, to, promotion: promo });
-      if (!mv) return false;
-      const nextClocks = {
-        ...clocksMs,
-        [activeGame.playerColor]: clocksMs[activeGame.playerColor] + activeGame.timeControl.incSec * 1000,
-      };
-      clocksHistoryRef.current.push(nextClocks[activeGame.playerColor]);
-      setClocksMs(nextClocks);
-      setFen(chessRef.current.fen());
-      setLastMove({ from: mv.from, to: mv.to });
+    const game = gameRef.current;
+    if (!game || finishingRef.current || botBusyRef.current || chessRef.current.turn() !== game.playerColor) return false;
+    const mv = tryApplyUci(chessRef.current, `${from}${to}${promo ?? ''}`);
+    if (!mv) return false;
+    const prev = clocksRef.current;
+    const nextClocks = {
+      ...prev,
+      [game.playerColor]: prev[game.playerColor] + game.timeControl.incSec * 1000,
+    };
+    clocksHistoryRef.current.push(nextClocks[game.playerColor]);
+    setClocks(nextClocks);
+    setFen(chessRef.current.fen());
+    setLastMove({ from: mv.from, to: mv.to });
 
-      const pack = profile?.settings.soundPack ?? 'tactical-wood';
-      const vol = profile?.settings.soundVolume ?? 0.7;
-      if (chessRef.current.isCheckmate()) audioVfx.playCheckmate(pack, vol);
-      else if (chessRef.current.inCheck()) audioVfx.playCheck(pack, vol);
-      else if (mv.captured) audioVfx.playCapture(pack, vol);
-      else audioVfx.playMove(pack, vol);
+    const { pack, vol } = soundFor();
+    audioVfx.playMoveResult(pack, vol, mv, chessRef.current);
 
-      const updated: GameRecord = {
-        ...activeGame,
-        pgn: chessRef.current.pgn(),
-        fen: chessRef.current.fen(),
-        clocksMs: nextClocks,
-        lastMoveTs: Date.now(),
-      };
-      db.games.put(updated);
-      setActiveGame(updated);
+    const updated: GameRecord = {
+      ...game,
+      pgn: chessRef.current.pgn(),
+      fen: chessRef.current.fen(),
+      clocksMs: nextClocks,
+      lastMoveTs: Date.now(),
+    };
+    setGame(updated);
+    void db.games.put(updated);
 
-      if (chessRef.current.isGameOver()) {
-        const result = chessRef.current.isCheckmate()
-          ? chessRef.current.turn() === 'w'
-            ? '0-1'
-            : '1-0'
-          : '1/2-1/2';
-        finishActiveGame(result, chessRef.current.isCheckmate() ? 'Мат' : 'Ничья');
-      } else {
-        setTimeout(() => triggerBotTurn(updated, nextClocks), 180);
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    const over = gameResultFromBoard();
+    if (over) void finishActiveGame(over.result, over.termination);
+    // Otherwise the watchdog effect triggers the bot reply.
+    return true;
   };
 
+  const MIN_PLIES_FOR_DRAW = 20;
+
   const handleOfferDraw = async () => {
-    if (!activeGame) return;
-    const ev = await stockfishClient.evaluatePosition(chessRef.current.fen(), { depth: 10, movetimeMs: 400 });
-    const botAdvantage = activeGame.playerColor === 'w' ? -ev.scoreCpWhite : ev.scoreCpWhite;
-    if (botAdvantage <= 45) {
-      await finishActiveGame('1/2-1/2', 'Ничья по соглашению (бот принял)');
-    } else {
-      pushToast({ title: 'Бот отклонил ничью', subtitle: 'Позиция бота объективно лучше — борись!', kind: 'info' });
+    const game = gameRef.current;
+    if (!game || drawPending || finishingRef.current) return;
+    const ply = chessRef.current.history().length;
+    if (ply < MIN_PLIES_FOR_DRAW) {
+      pushToast({
+        title: 'Слишком рано для ничьей',
+        subtitle: `Сыграй хотя бы ${MIN_PLIES_FOR_DRAW / 2} ходов — иначе диагностика ничего не измерит.`,
+        kind: 'info',
+      });
+      return;
+    }
+    if (ply - drawDeclinedAtPlyRef.current < 6) {
+      pushToast({ title: 'Бот уже отказался', subtitle: 'Новое предложение — не раньше чем через 3 хода.', kind: 'info' });
+      return;
+    }
+    setDrawPending(true);
+    const fenAtOffer = chessRef.current.fen();
+    try {
+      const ev = await stockfishClient.evaluatePosition(fenAtOffer, { depth: 10, movetimeMs: 400, multiPv: 1 });
+      if (gameRef.current?.id !== game.id || finishingRef.current) return;
+      const botAdvantage = game.playerColor === 'w' ? -ev.scoreCpWhite : ev.scoreCpWhite;
+      if (botAdvantage <= 45 && ev.mateInWhite === undefined) {
+        await finishActiveGame('1/2-1/2', 'Ничья по соглашению (бот принял)');
+      } else {
+        drawDeclinedAtPlyRef.current = chessRef.current.history().length;
+        pushToast({ title: 'Бот отклонил ничью', subtitle: 'Позиция бота объективно лучше — борись!', kind: 'info' });
+      }
+    } catch {
+      pushToast({ title: 'Бот не ответил на предложение', subtitle: 'Продолжай партию.', kind: 'info' });
+    } finally {
+      setDrawPending(false);
     }
   };
 
@@ -477,13 +561,17 @@ export const DiagnosticPage: React.FC = () => {
             </h2>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="cq-btn cq-btn-sm" onClick={handleOfferDraw}>
-              <Handshake size={14} /> Предложить ничью
+            <button type="button" className="cq-btn cq-btn-sm" onClick={handleOfferDraw} disabled={drawPending}>
+              <Handshake size={14} /> {drawPending ? 'Бот думает над ничьей…' : 'Предложить ничью'}
             </button>
             <button
               type="button"
               className="cq-btn cq-btn-sm cq-btn-danger"
-              onClick={() => finishActiveGame(activeGame.playerColor === 'w' ? '0-1' : '1-0', 'Сдача игрока')}
+              onClick={() => {
+                if (window.confirm('Сдать партию?')) {
+                  void finishActiveGame(activeGame.playerColor === 'w' ? '0-1' : '1-0', 'Сдача игрока');
+                }
+              }}
             >
               <Flag size={14} /> Сдаться
             </button>
@@ -512,7 +600,7 @@ export const DiagnosticPage: React.FC = () => {
             <ChessBoard2D
               fen={fen}
               orientation={activeGame.playerColor}
-              interactive={playerTurn && !botThinking}
+              interactive={playerTurn && !botThinking && !drawPending}
               pieceSet={profile.settings.pieceSet}
               moveEffect={profile.settings.moveEffect}
               showCoordinates={profile.settings.showCoordinates}

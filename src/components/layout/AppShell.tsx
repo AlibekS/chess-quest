@@ -52,6 +52,12 @@ export const AppShell: React.FC<{ children: React.ReactNode }> = ({ children }) 
     setMoreOpen(false);
   }, [location.pathname]);
 
+  // Warm up the move sounds of the selected pack
+  const soundPack = profile?.settings.soundPack;
+  useEffect(() => {
+    if (soundPack) audioVfx.preload(soundPack);
+  }, [soundPack]);
+
   useEffect(() => {
     if (!previewExpiresAt) {
       setPreviewSecsLeft(0);

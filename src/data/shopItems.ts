@@ -223,6 +223,16 @@ export const SHOP_ITEMS: ShopItem[] = [
 
   // Sound packs
   {
+    id: 'item-sound-lichess-standard',
+    category: 'soundPack',
+    targetValue: 'lichess-standard',
+    name: 'Lichess Стандарт',
+    description: 'Классические звуки Lichess. Загружаются из репозитория Lichess при первом использовании (только для личного использования).',
+    rarity: 'common',
+    price: 0,
+    source: 'starter',
+  },
+  {
     id: 'item-sound-lichess-sfx',
     category: 'soundPack',
     targetValue: 'lichess-sfx',

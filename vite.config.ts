@@ -54,6 +54,16 @@ export default defineConfig({
             },
           },
           {
+            // Lichess "standard" sounds are streamed from GitHub (not bundled) and kept for offline use
+            urlPattern: /^https:\/\/raw\.githubusercontent\.com\/lichess-org\/lila\/.*\/public\/sound\/.*\.mp3$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'chessquest-lichess-sounds-v1',
+              expiration: { maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 * 365 },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
             urlPattern: /\/data\/(lessons-catalog|eco-openings|events\/.*)\.json$/,
             handler: 'StaleWhileRevalidate',
             options: {
@@ -64,6 +74,20 @@ export default defineConfig({
       },
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // Long-lived vendor chunks: app updates don't invalidate the cached framework code
+        codeSplitting: {
+          groups: [
+            { name: 'vendor-react', test: /node_modules[\\/](react|react-dom|react-router|scheduler)[\\/]/, priority: 20 },
+            { name: 'vendor-data', test: /node_modules[\\/](dexie|dexie-react-hooks|zustand)[\\/]/, priority: 15 },
+            { name: 'vendor-chess', test: /node_modules[\\/]chess\.js[\\/]/, priority: 10 },
+          ],
+        },
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     globals: true,

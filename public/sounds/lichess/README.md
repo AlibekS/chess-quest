@@ -10,3 +10,10 @@ lila's [COPYING.md](https://github.com/lichess-org/lila/blob/master/COPYING.md).
 
 The classic Lichess `standard` set is listed in lila's COPYING.md without a free
 license, so it is intentionally not included here.
+
+## Lichess "standard" set (not bundled)
+
+The classic Lichess sounds (`public/sound/standard/` in lila) are not freely licensed, so they are
+**not included in this repository**. The app streams them at runtime from the lila repository on
+GitHub (pinned commit), for personal use only, and the service worker caches them for offline play.
+Until they are cached, the bundled SFX set is played instead.

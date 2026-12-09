@@ -47,8 +47,10 @@ export interface CuratorTurn {
   text: string;
 }
 
+export type CuratorProvider = 'auto' | 'claude' | 'gemini' | 'local';
+
 export interface CuratorAnswer {
-  source: 'gemini' | 'local';
+  source: 'claude' | 'gemini' | 'local';
   facts: CuratorFacts;
   explanation: string;
   /** Set when the LLM call failed and the local explanation was used instead */
@@ -336,6 +338,82 @@ function factsForPrompt(facts: CuratorFacts): string {
   ].join('\n');
 }
 
+interface LlmParams {
+  facts: CuratorFacts;
+  question: string;
+  history: CuratorTurn[];
+  lessonContext?: string;
+  weaknesses?: string[];
+  playerRating?: number;
+}
+
+function buildSystemPrompt(params: LlmParams): string {
+  return [
+    'Ты — сильный и доброжелательный шахматный тренер. Отвечай по-русски.',
+    params.playerRating ? `Ученик играет примерно на ${params.playerRating} (шкала Chess.com).` : '',
+    'Опирайся только на факты Stockfish ниже: не придумывай ходы, варианты, маты и оценки, которых там нет. Если факта для ответа не хватает, так и скажи.',
+    'Ходы записывай в алгебраической нотации (SAN), как в фактах.',
+    'Отвечай на конкретный вопрос ученика в 3–6 ёмких предложениях обычным текстом без markdown: главная идея, почему она работает, на что обратить внимание. Без вступлений.',
+    '',
+    'ФАКТЫ О ПОЗИЦИИ:',
+    factsForPrompt(params.facts),
+    params.lessonContext ? `Контекст: ${params.lessonContext}` : '',
+    params.weaknesses?.length ? `Слабые места ученика: ${params.weaknesses.join(', ')}` : '',
+  ]
+    .filter((x) => x !== '')
+    .join('\n');
+}
+
+const CLAUDE_MODEL = 'claude-opus-5-5';
+
+async function askClaude(params: LlmParams & { apiKey: string; onDelta?: (textSoFar: string) => void }): Promise<string> {
+  // Loaded lazily so the SDK is only downloaded by people who use Claude
+  const { default: Anthropic } = await import('@anthropic-ai/sdk');
+  // Personal, local-only app: the user's own key is kept in their browser and sent straight to the API
+  const client = new Anthropic({ apiKey: params.apiKey.trim(), dangerouslyAllowBrowser: true, maxRetries: 2 });
+
+  const messages = [
+    ...params.history.slice(-8).map((t) => ({
+      role: t.role === 'user' ? ('user' as const) : ('assistant' as const),
+      content: t.text,
+    })),
+    { role: 'user' as const, content: params.question },
+  ];
+  // The conversation must start with a user turn
+  while (messages.length && messages[0].role !== 'user') messages.shift();
+
+  try {
+    const stream = client.beta.messages.stream({
+      model: CLAUDE_MODEL,
+      max_tokens: 16000,
+      output_config: { effort: 'medium' },
+      // If a safety classifier declines, the API retries on a suitable fallback model in the same call
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system: buildSystemPrompt(params),
+      messages,
+    });
+    if (params.onDelta) stream.on('text', (_delta, snapshot) => params.onDelta?.(snapshot));
+    const msg = await stream.finalMessage();
+    if (msg.stop_reason === 'refusal') {
+      throw new Error('Claude отказался отвечать на этот вопрос.');
+    }
+    const text = msg.content
+      .map((b) => (b.type === 'text' ? b.text : ''))
+      .join('')
+      .trim();
+    if (!text) throw new Error('Claude вернул пустой ответ.');
+    return text;
+  } catch (err) {
+    if (err instanceof Anthropic.AuthenticationError) throw new Error('Claude отклонил ключ API — проверь его в Настройках.');
+    if (err instanceof Anthropic.PermissionDeniedError) throw new Error('У ключа Claude нет доступа к этой модели.');
+    if (err instanceof Anthropic.RateLimitError) throw new Error('Превышен лимит запросов Claude — попробуй через минуту.');
+    if (err instanceof Anthropic.APIConnectionError) throw new Error('Нет связи с API Claude.');
+    if (err instanceof Anthropic.APIError) throw new Error(`Claude недоступен (HTTP ${err.status ?? '—'}).`);
+    throw err;
+  }
+}
+
 async function askGemini(params: {
   apiKey: string;
   facts: CuratorFacts;
@@ -345,20 +423,7 @@ async function askGemini(params: {
   weaknesses?: string[];
   playerRating?: number;
 }): Promise<string> {
-  const system = [
-    'Ты — сильный и доброжелательный шахматный тренер. Отвечай по-русски.',
-    params.playerRating ? `Ученик играет примерно на ${params.playerRating} (шкала Chess.com).` : '',
-    'СТРОГО опирайся только на факты Stockfish ниже. Не придумывай ходы, варианты, маты и оценки, которых там нет.',
-    'Ходы записывай в алгебраической нотации (SAN), как в фактах.',
-    'Отвечай на конкретный вопрос ученика в 3–6 ёмких предложениях: главная идея, почему она работает, на что обратить внимание. Без вступлений.',
-    '',
-    'ФАКТЫ О ПОЗИЦИИ:',
-    factsForPrompt(params.facts),
-    params.lessonContext ? `Контекст: ${params.lessonContext}` : '',
-    params.weaknesses?.length ? `Слабые места ученика: ${params.weaknesses.join(', ')}` : '',
-  ]
-    .filter((x) => x !== '')
-    .join('\n');
+  const system = buildSystemPrompt(params);
 
   const contents = [
     ...params.history.slice(-8).map((t) => ({
@@ -368,19 +433,23 @@ async function askGemini(params: {
     { role: 'user', parts: [{ text: params.question }] },
   ];
 
-  const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      // Key in a header rather than the URL so it does not end up in logs/history
-      'x-goog-api-key': params.apiKey.trim(),
-    },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: system }] },
-      contents,
-      generationConfig: { temperature: 0.4, maxOutputTokens: 2048 },
-    }),
-  });
+  const call = (model: string) =>
+    fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        // Key in a header rather than the URL so it does not end up in logs/history
+        'x-goog-api-key': params.apiKey.trim(),
+      },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: system }] },
+        contents,
+        generationConfig: { temperature: 0.4, maxOutputTokens: 4096 },
+      }),
+    });
+  // The "latest" alias follows Google's current Flash model; pinned model as a fallback
+  let res = await call('gemini-flash-latest');
+  if (res.status === 404) res = await call('gemini-2.5-flash');
   if (!res.ok) {
     if (res.status === 400 || res.status === 401 || res.status === 403) {
       throw new Error('Gemini отклонил ключ API — проверь его в Настройках.');
@@ -397,33 +466,64 @@ async function askGemini(params: {
   return text;
 }
 
+const hasKey = (k?: string) => Boolean(k && k.trim().length > 10);
+
+/** Which engine explains the position: an explicit choice if its key is set, otherwise Claude > Gemini > local. */
+export function resolveCuratorProvider(
+  preferred: CuratorProvider | undefined,
+  anthropicApiKey?: string,
+  geminiApiKey?: string
+): 'claude' | 'gemini' | 'local' {
+  if (preferred === 'local') return 'local';
+  if (preferred === 'claude' && hasKey(anthropicApiKey)) return 'claude';
+  if (preferred === 'gemini' && hasKey(geminiApiKey)) return 'gemini';
+  if (hasKey(anthropicApiKey)) return 'claude';
+  if (hasKey(geminiApiKey)) return 'gemini';
+  return 'local';
+}
+
 export async function askChessCurator(params: {
   fen: string;
   userQuestion: string;
   lessonContext?: string;
   geminiApiKey?: string;
+  anthropicApiKey?: string;
+  provider?: CuratorProvider;
+  /** Streaming callback (Claude): receives the answer text accumulated so far */
+  onDelta?: (textSoFar: string) => void;
   weaknesses?: string[];
   playerRating?: number;
   history?: CuratorTurn[];
   /** Re-use the analysis of the same position for follow-up questions */
   facts?: CuratorFacts;
+  /** Called as soon as the engine analysis is ready (before the LLM answers) */
+  onFacts?: (facts: CuratorFacts) => void;
 }): Promise<CuratorAnswer> {
   // 1. Always ground in Stockfish first to prevent hallucinated moves
   const facts = params.facts && params.facts.fen === params.fen ? params.facts : await analyzeForCurator(params.fen);
+  params.onFacts?.(facts);
 
-  // 2. Optional Gemini explanation grounded on the engine facts
+  // 2. Optional LLM explanation grounded on the engine facts
   let warning: string | undefined;
-  if (params.geminiApiKey && params.geminiApiKey.trim().length > 10) {
+  const llm: LlmParams = {
+    facts,
+    question: params.userQuestion,
+    history: params.history ?? [],
+    lessonContext: params.lessonContext,
+    weaknesses: params.weaknesses,
+    playerRating: params.playerRating,
+  };
+  const provider = resolveCuratorProvider(params.provider, params.anthropicApiKey, params.geminiApiKey);
+  if (provider === 'claude') {
     try {
-      const text = await askGemini({
-        apiKey: params.geminiApiKey,
-        facts,
-        question: params.userQuestion,
-        history: params.history ?? [],
-        lessonContext: params.lessonContext,
-        weaknesses: params.weaknesses,
-        playerRating: params.playerRating,
-      });
+      const text = await askClaude({ ...llm, apiKey: params.anthropicApiKey!, onDelta: params.onDelta });
+      return { source: 'claude', facts, explanation: text };
+    } catch (err) {
+      warning = err instanceof Error ? err.message : 'Claude недоступен.';
+    }
+  } else if (provider === 'gemini') {
+    try {
+      const text = await askGemini({ ...llm, apiKey: params.geminiApiKey! });
       return { source: 'gemini', facts, explanation: text };
     } catch (err) {
       warning = err instanceof Error ? err.message : 'Gemini недоступен.';

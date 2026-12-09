@@ -150,7 +150,7 @@ export const DiagnosticPage: React.FC = () => {
   }, [profile?.id]);
 
   const soundFor = () => ({
-    pack: profile?.settings.soundPack ?? 'lichess-sfx',
+    pack: profile?.settings.soundPack ?? 'lichess-standard',
     vol: profile?.settings.soundVolume ?? 0.7,
   });
 

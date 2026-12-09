@@ -185,7 +185,7 @@ export const PlayArenaPage: React.FC = () => {
   }, [liveGame?.id, liveGame?.status]);
 
   const soundFor = () => ({
-    pack: profile?.settings.soundPack ?? 'lichess-sfx',
+    pack: profile?.settings.soundPack ?? 'lichess-standard',
     vol: profile?.settings.soundVolume ?? 0.7,
   });
 

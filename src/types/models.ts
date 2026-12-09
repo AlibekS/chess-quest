@@ -25,6 +25,7 @@ export type BoardStyleId =
 
 export type MoveEffectId = 'sparks' | 'neon-pulse' | 'frost-shatter' | 'royal-gold';
 export type SoundPackId =
+  | 'lichess-standard'
   | 'lichess-sfx'
   | 'lichess-piano'
   | 'lichess-nes'
@@ -64,8 +65,12 @@ export interface UserSettings {
   enablePremoves: boolean;
   confirmTouchMoves: boolean;
   geminiApiKey?: string;
+  /** Personal Anthropic API key for the AI curator (stored locally only, never synced) */
+  anthropicApiKey?: string;
+  curatorProvider?: 'auto' | 'claude' | 'gemini' | 'local';
   /** Set once the legacy default synth pack was switched to the Lichess sample pack */
   soundPackMigratedV2?: boolean;
+  soundPackMigratedV3?: boolean;
   githubGistToken?: string;
   githubGistId?: string;
   lastSyncAt?: number;

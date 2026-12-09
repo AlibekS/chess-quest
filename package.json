@@ -14,6 +14,7 @@
     "verify:videos": "node scripts/verify-videos.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0",
     "chess.js": "^1.4.0",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^4.2.0",

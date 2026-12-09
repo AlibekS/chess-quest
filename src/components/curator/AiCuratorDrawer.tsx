@@ -9,6 +9,7 @@ import {
   type CuratorAnswer,
   type CuratorFacts,
   type CuratorTurn,
+  resolveCuratorProvider,
 } from '../../services/aiCuratorService';
 import { ChessBoard2D, type BoardArrow } from '../board/ChessBoard2D';
 
@@ -42,6 +43,7 @@ export const AiCuratorDrawer: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [chat, setChat] = useState<ChatEntry[]>([]);
   const [facts, setFacts] = useState<CuratorFacts | null>(null);
+  const [streamingText, setStreamingText] = useState<string | null>(null);
   const [fenDraft, setFenDraft] = useState(curatorFen);
   const [fenError, setFenError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -64,7 +66,7 @@ export const AiCuratorDrawer: React.FC = () => {
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [chat.length, loading]);
+  }, [chat.length, loading, streamingText]);
 
   useEffect(() => {
     if (!curatorOpen) return;
@@ -77,7 +79,12 @@ export const AiCuratorDrawer: React.FC = () => {
 
   if (!curatorOpen) return null;
 
-  const hasGemini = Boolean(profile?.settings.geminiApiKey && profile.settings.geminiApiKey.trim().length > 10);
+  const provider = resolveCuratorProvider(
+    profile?.settings.curatorProvider,
+    profile?.settings.anthropicApiKey,
+    profile?.settings.geminiApiKey
+  );
+  const providerLabel = provider === 'claude' ? 'Claude' : provider === 'gemini' ? 'Gemini' : 'локальный разбор';
 
   const ask = async (q: string) => {
     const text = q.trim();
@@ -87,12 +94,21 @@ export const AiCuratorDrawer: React.FC = () => {
     setChat((prev) => [...prev, { role: 'user', text }]);
     setQuestion('');
     setLoading(true);
+    setStreamingText(null);
     try {
       const res = await askChessCurator({
         fen: curatorFen,
         userQuestion: text,
         lessonContext: curatorContext,
         geminiApiKey: profile?.settings.geminiApiKey,
+        anthropicApiKey: profile?.settings.anthropicApiKey,
+        provider: profile?.settings.curatorProvider,
+        onFacts: (f) => {
+          if (reqId === requestIdRef.current) setFacts(f);
+        },
+        onDelta: (snapshot) => {
+          if (reqId === requestIdRef.current) setStreamingText(snapshot);
+        },
         playerRating: profile?.startRating,
         weaknesses: latestDiag?.topWeaknesses?.map((w) => w.labelRu),
         history,
@@ -113,7 +129,10 @@ export const AiCuratorDrawer: React.FC = () => {
         },
       ]);
     } finally {
-      if (reqId === requestIdRef.current) setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+        setStreamingText(null);
+      }
     }
   };
 
@@ -169,7 +188,7 @@ export const AiCuratorDrawer: React.FC = () => {
             <div>
               <h3 className="cq-title-md">ИИ-Куратор</h3>
               <p className="cq-muted" style={{ fontSize: '0.78rem' }}>
-                Stockfish 19 + {hasGemini ? 'Gemini' : 'локальный разбор'} · {curatorContext}
+                Stockfish 19 + {providerLabel} · {curatorContext}
               </p>
             </div>
           </div>
@@ -246,15 +265,24 @@ export const AiCuratorDrawer: React.FC = () => {
               )}
               {m.meta && !m.meta.warning && (
                 <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', marginTop: 6 }}>
-                  {m.meta.source === 'gemini' ? 'Gemini поверх анализа Stockfish' : 'Локальный разбор Stockfish'}
+                  {m.meta.source === 'claude'
+                    ? 'Claude поверх анализа Stockfish'
+                    : m.meta.source === 'gemini'
+                      ? 'Gemini поверх анализа Stockfish'
+                      : 'Локальный разбор Stockfish'}
                 </div>
               )}
             </div>
           ))}
 
-          {loading && (
+          {loading && streamingText && (
+            <div className="cq-card-elevated" style={{ padding: '10px 12px' }}>
+              <p style={{ fontSize: '0.92rem', lineHeight: 1.55, whiteSpace: 'pre-wrap' }}>{streamingText}▍</p>
+            </div>
+          )}
+          {loading && !streamingText && (
             <div className="cq-muted" style={{ fontSize: '0.86rem' }}>
-              {facts ? 'Думаю над ответом…' : 'Считаю варианты Stockfish…'}
+              {facts ? `${providerLabel === 'локальный разбор' ? 'Формулирую' : providerLabel + ' думает над'} ответом…` : 'Считаю варианты Stockfish…'}
             </div>
           )}
         </div>
@@ -309,9 +337,9 @@ export const AiCuratorDrawer: React.FC = () => {
             </button>
           </div>
           {fenError && <div style={{ color: 'var(--accent-danger)', marginTop: 4 }}>{fenError}</div>}
-          {!hasGemini && (
+          {provider === 'local' && (
             <div className="cq-muted" style={{ marginTop: 6 }}>
-              Для живого диалога добавь бесплатный ключ Google AI Studio в Настройках.
+              Для живого диалога добавь ключ Claude или Gemini в Настройках.
             </div>
           )}
         </details>

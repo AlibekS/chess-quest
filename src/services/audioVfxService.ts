@@ -12,17 +12,50 @@ interface PositionLike {
   isCheckmate(): boolean;
 }
 
-type SampleName = 'Move' | 'Capture' | 'Check' | 'GenericNotify' | 'LowTime' | 'Victory' | 'Defeat' | 'Draw';
+type SampleName = 'Move' | 'Capture' | 'Check' | 'GenericNotify' | 'LowTime' | 'Victory' | 'Defeat' | 'Draw' | 'Error';
 
-/** Sample-based packs (sounds from lichess-org/lila, AGPLv3+, see public/sounds/lichess/README.md) */
-const SAMPLE_PACKS: Partial<Record<SoundPackId, string>> = {
-  'lichess-sfx': 'sfx',
-  'lichess-piano': 'piano',
-  'lichess-nes': 'nes',
+interface SamplePack {
+  /** Folder URL ending with '/' */
+  base: () => string;
+  /** Bundled pack to use while a remote pack can't be loaded (offline before the first cache) */
+  offlineFallback?: SoundPackId;
+  /** Which sample file plays for an event; null = this pack has no such sound */
+  files: Partial<Record<SampleName, SampleName | null>>;
+}
+
+const localFolder = (folder: string) => () => `${import.meta.env.BASE_URL || '/'}sounds/lichess/${folder}/`;
+
+/**
+ * Lichess' classic "standard" set is not freely licensed, so it is not bundled: it is streamed for
+ * personal use from the lila repository (pinned commit) and cached by the service worker after first use.
+ */
+const LICHESS_STANDARD_BASE =
+  'https://raw.githubusercontent.com/lichess-org/lila/63b61af64fcb1e58e0f35c0c742b242ed22d58f3/public/sound/standard/';
+
+const BUNDLED_FILES: SamplePack['files'] = { Error: null };
+
+/** Sample-based packs (sfx/piano/nes: lichess-org/lila, AGPLv3+, see public/sounds/lichess/README.md) */
+const SAMPLE_PACKS: Partial<Record<SoundPackId, SamplePack>> = {
+  'lichess-standard': {
+    base: () => LICHESS_STANDARD_BASE,
+    offlineFallback: 'lichess-sfx',
+    // Like on Lichess: no separate check sound (a check plays the move/capture sound), one notify for results
+    files: { Check: null, Victory: 'GenericNotify', Defeat: 'GenericNotify', Draw: 'GenericNotify' },
+  },
+  'lichess-sfx': { base: localFolder('sfx'), files: BUNDLED_FILES },
+  'lichess-piano': { base: localFolder('piano'), files: BUNDLED_FILES },
+  'lichess-nes': { base: localFolder('nes'), files: BUNDLED_FILES },
 };
 
 export function isSamplePack(pack: SoundPackId): boolean {
   return Boolean(SAMPLE_PACKS[pack]);
+}
+
+/** File for an event in a pack: undefined = not a sample pack, null = pack has no such sound */
+function sampleFile(pack: SoundPackId, name: SampleName): SampleName | null | undefined {
+  const def = SAMPLE_PACKS[pack];
+  if (!def) return undefined;
+  return name in def.files ? (def.files[name] ?? null) : name;
 }
 
 class AudioVfxService {
@@ -30,6 +63,7 @@ class AudioVfxService {
   private unlocked = false;
   private buffers = new Map<string, AudioBuffer | null>();
   private loading = new Map<string, Promise<AudioBuffer | null>>();
+  private failedAt = new Map<string, number>();
 
   public unlock = () => {
     if (typeof window === 'undefined') return;
@@ -47,15 +81,16 @@ class AudioVfxService {
 
   // ---------- Sample playback (Lichess sound sets) ----------
 
-  private sampleUrl(folder: string, name: SampleName): string {
-    const base = import.meta.env.BASE_URL || '/';
-    return `${base}sounds/lichess/${folder}/${name}.mp3`;
+  private sampleUrl(pack: SoundPackId, file: SampleName): string {
+    return `${SAMPLE_PACKS[pack]!.base()}${file}.mp3`;
   }
 
   private loadSample(url: string): Promise<AudioBuffer | null> {
     if (this.buffers.has(url)) return Promise.resolve(this.buffers.get(url) ?? null);
     const pending = this.loading.get(url);
     if (pending) return pending;
+    const failedAt = this.failedAt.get(url);
+    if (failedAt && Date.now() - failedAt < 30_000) return Promise.resolve(null);
     const p = (async () => {
       try {
         this.unlock();
@@ -67,7 +102,8 @@ class AudioVfxService {
         this.buffers.set(url, buf);
         return buf;
       } catch {
-        this.buffers.set(url, null);
+        // Not cached permanently: a network sample may become reachable later (retry after 30 s)
+        this.failedAt.set(url, Date.now());
         return null;
       } finally {
         this.loading.delete(url);
@@ -79,19 +115,26 @@ class AudioVfxService {
 
   /** Warm up the sample cache for a pack so the first move sound has no delay. */
   public preload(pack: SoundPackId) {
-    const folder = SAMPLE_PACKS[pack];
-    if (!folder || typeof window === 'undefined') return;
+    if (!SAMPLE_PACKS[pack] || typeof window === 'undefined') return;
     (['Move', 'Capture', 'Check', 'GenericNotify'] as SampleName[]).forEach((n) => {
-      void this.loadSample(this.sampleUrl(folder, n));
+      const file = sampleFile(pack, n);
+      if (file) void this.loadSample(this.sampleUrl(pack, file));
     });
   }
 
+  /** true = handled by the sample pack (played, or the pack deliberately has no such sound) */
   private playSample(pack: SoundPackId, name: SampleName, volume: number): boolean {
-    const folder = SAMPLE_PACKS[pack];
-    if (!folder) return false;
+    const file = sampleFile(pack, name);
+    if (file === undefined) return false;
+    if (file === null) return name !== 'Error'; // packs without an error sample use the soft synth cue
     this.unlock();
-    const url = this.sampleUrl(folder, name);
+    const url = this.sampleUrl(pack, file);
     const start = (buf: AudioBuffer | null) => {
+      const fallback = SAMPLE_PACKS[pack]?.offlineFallback;
+      if (!buf && fallback) {
+        this.playSample(fallback, name, volume);
+        return;
+      }
       if (!buf || !this.ctx) return;
       if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
       const src = this.ctx.createBufferSource();
@@ -193,7 +236,11 @@ class AudioVfxService {
 
   /** Picks move / capture / check / mate sound for a move that was just played on `after`. */
   public playMoveResult(pack: SoundPackId, volume: number, mv: MoveLike, after: PositionLike) {
-    if (after.isCheckmate()) this.playCheckmate(pack, volume);
+    if (after.inCheck() && sampleFile(pack, 'Check') === null) {
+      // Pack without a check sound (Lichess standard): play the move itself
+      if (mv.captured) this.playCapture(pack, volume);
+      else this.playMove(pack, volume);
+    } else if (after.isCheckmate()) this.playCheckmate(pack, volume);
     else if (after.inCheck()) this.playCheck(pack, volume);
     else if (mv.captured) this.playCapture(pack, volume);
     else this.playMove(pack, volume);
@@ -221,6 +268,7 @@ class AudioVfxService {
 
   public playError(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (sampleFile(pack, 'Error') && this.playSample(pack, 'Error', volume)) return;
     this.unlock();
     // Soft, short "wrong" cue (Lichess' own error sample is not freely licensed)
     const v = volume * (isSamplePack(pack) ? 0.16 : 0.24);

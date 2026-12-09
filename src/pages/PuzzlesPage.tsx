@@ -410,7 +410,7 @@ export const PuzzlesPage: React.FC = () => {
     if (!playedMv) return false;
 
     const playedUci = `${playedMv.from}${playedMv.to}${playedMv.promotion || ''}`;
-    const pack = profile?.settings.soundPack ?? 'lichess-sfx';
+    const pack = profile?.settings.soundPack ?? 'lichess-standard';
     const vol = profile?.settings.soundVolume ?? 0.7;
 
     let isCorrect = playedUci === expected;
@@ -512,11 +512,11 @@ export const PuzzlesPage: React.FC = () => {
 
     if (matched) {
       setPuzzleStatus('solved');
-      audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
+      audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-standard', profile?.settings.soundVolume ?? 0.7);
       await recordOutcome(true);
     } else {
       setPuzzleStatus('failed');
-      audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
+      audioVfx.playError(profile?.settings.soundPack ?? 'lichess-standard', profile?.settings.soundVolume ?? 0.7);
       await recordOutcome(false);
     }
   };

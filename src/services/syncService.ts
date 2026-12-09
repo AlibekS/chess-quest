@@ -14,6 +14,7 @@ export async function exportProfileSnapshot(userId: string): Promise<ProfileSnap
     settings: {
       ...profile.settings,
       geminiApiKey: undefined,
+      anthropicApiKey: undefined,
       githubGistToken: undefined,
     },
   };
@@ -154,6 +155,7 @@ export async function importProfileSnapshot(snapshot: ProfileSnapshot, preserveL
     settings: {
       ...snapshot.profile.settings,
       geminiApiKey: preserveLocalSecrets ? existing?.settings?.geminiApiKey : snapshot.profile.settings.geminiApiKey,
+      anthropicApiKey: preserveLocalSecrets ? existing?.settings?.anthropicApiKey : snapshot.profile.settings.anthropicApiKey,
       githubGistToken: preserveLocalSecrets ? existing?.settings?.githubGistToken : snapshot.profile.settings.githubGistToken,
       githubGistId: existing?.settings?.githubGistId ?? snapshot.profile.settings.githubGistId,
     },

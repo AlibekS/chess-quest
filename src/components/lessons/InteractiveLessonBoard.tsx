@@ -20,6 +20,8 @@ export const InteractiveLessonBoard: React.FC<InteractiveLessonBoardProps> = ({
   const { profile, openCurator } = useAppStore();
   const [stepIdx, setStepIdx] = useState(0);
   const [solvedSteps, setSolvedSteps] = useState<Set<number>>(new Set());
+  // The move the student actually played (may be an engine-approved alternative to expectedUci)
+  const [playedUci, setPlayedUci] = useState<Record<number, string>>({});
   const [feedback, setFeedback] = useState<string | null>(null);
   const [showArrows, setShowArrows] = useState(false);
 
@@ -35,12 +37,18 @@ export const InteractiveLessonBoard: React.FC<InteractiveLessonBoardProps> = ({
       const mv = chess.move({ from, to, promotion: promo });
       if (!mv) return false;
       const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-      if (uci === step.expectedUci) {
+      // The main move, an engine-approved equivalent, or any mate counts as correct
+      if (uci === step.expectedUci || step.acceptUci?.includes(uci) || chess.isCheckmate()) {
         audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
+        setPlayedUci((prev) => ({ ...prev, [stepIdx]: uci }));
         const nextSet = new Set(solvedSteps);
         nextSet.add(stepIdx);
         setSolvedSteps(nextSet);
-        setFeedback(`Верно! ${step.explanation}`);
+        setFeedback(
+          uci === step.expectedUci
+            ? `Верно! ${step.explanation}`
+            : `Тоже сильно — движок оценивает этот ход не хуже. Основная идея урока: ${step.expectedUci.slice(0, 2)}→${step.expectedUci.slice(2, 4)}. ${step.explanation}`
+        );
         if (nextSet.size >= steps.length) {
           onComplete();
         }
@@ -83,13 +91,14 @@ export const InteractiveLessonBoard: React.FC<InteractiveLessonBoardProps> = ({
         <ChessBoard2D
           fen={isSolved ? (() => {
             const c = new Chess(step.fen);
-            c.move({
-              from: step.expectedUci.slice(0, 2),
-              to: step.expectedUci.slice(2, 4),
-              promotion: step.expectedUci[4],
-            });
+            const uci = playedUci[stepIdx] ?? step.expectedUci;
+            c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
             return c.fen();
           })() : step.fen}
+          lastMove={(() => {
+            const uci = isSolved ? (playedUci[stepIdx] ?? step.expectedUci) : step.setupUci;
+            return uci ? { from: uci.slice(0, 2), to: uci.slice(2, 4) } : null;
+          })()}
           orientation={orientation}
           interactive={!isSolved}
           pieceSet={profile?.settings.pieceSet}

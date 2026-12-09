@@ -8,6 +8,7 @@ import type { EventProgressRecord, Puzzle } from '../types/models';
 import { puzzleRepo } from '../modules/puzzles/PuzzleRepository';
 import { ChessBoard2D } from '../components/board/ChessBoard2D';
 import { stockfishClient, tryApplyUci } from '../workers/stockfishClient';
+import { judgeBoardMove } from '../modules/puzzles/puzzleJudge';
 import { audioVfx } from '../services/audioVfxService';
 import { contentCache } from '../services/contentCache';
 
@@ -20,7 +21,19 @@ interface WinterEventConfig {
   prologue: {
     title: string;
     description: string;
-    puzzles: { id: string; title: string; fen: string; moves: string[]; hint: string; rewardCoins: number }[];
+    /**
+     * Lichess format: `fen` is the position BEFORE the opponent's move, `moves[0]` is that move,
+     * then the solver's moves alternate with replies. Every line is checked by `npm run verify:content`.
+     */
+    puzzles: {
+      id: string;
+      title: string;
+      fen: string;
+      moves: string[];
+      hint: string;
+      rewardCoins: number;
+      lichessId?: string;
+    }[];
   };
   advent: {
     title: string;
@@ -148,9 +161,11 @@ export const EventsPage: React.FC = () => {
     if (!config) return;
     const pz = config.prologue.puzzles[idx];
     if (!pz) return;
-    chessRef.current = new Chess(pz.fen);
-    setFen(pz.fen);
-    setCursor(0);
+    const c = new Chess(pz.fen);
+    if (pz.moves[0]) tryApplyUci(c, pz.moves[0]);
+    chessRef.current = c;
+    setFen(c.fen());
+    setCursor(1);
     setActiveBoardMode({ kind: 'prologue', idx });
   };
 
@@ -250,14 +265,15 @@ export const EventsPage: React.FC = () => {
     if (activeBoardMode.kind === 'prologue') {
       const pz = config.prologue.puzzles[activeBoardMode.idx];
       const expected = pz.moves[cursor];
-      const mv = chessRef.current.move({ from, to, promotion: promo });
-      if (!mv) return false;
-      const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-      if (uci === expected || chessRef.current.isCheckmate()) {
+      const judged = await judgeBoardMove(chessRef.current, from, to, promo, expected);
+      if (!judged || chessRef.current.fen() !== judged.fenBefore) return false;
+      const uci = judged.uci;
+      if (judged.verdict !== 'wrong') {
+        if (!tryApplyUci(chessRef.current, uci)) return false;
         setFen(chessRef.current.fen());
         audioVfx.playMove(pack, vol);
         const next = cursor + 1;
-        if (next >= pz.moves.length || chessRef.current.isCheckmate()) {
+        if (next >= pz.moves.length || judged.verdict !== 'correct') {
           audioVfx.playSuccess(pack, vol);
           const pr = await ensureProgress();
           const solvedIds = Array.from(new Set([...pr.prologueSolvedIds, pz.id]));
@@ -277,7 +293,6 @@ export const EventsPage: React.FC = () => {
         }
         return true;
       }
-      chessRef.current.undo();
       audioVfx.playError(pack, vol);
       return false;
     }
@@ -285,14 +300,15 @@ export const EventsPage: React.FC = () => {
     if (activeBoardMode.kind === 'advent') {
       const p = activeBoardMode.puzzle;
       const expected = p.moves[cursor];
-      const mv = chessRef.current.move({ from, to, promotion: promo });
-      if (!mv) return false;
-      const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-      if (uci === expected || chessRef.current.isCheckmate()) {
+      const judged = await judgeBoardMove(chessRef.current, from, to, promo, expected);
+      if (!judged || chessRef.current.fen() !== judged.fenBefore) return false;
+      const uci = judged.uci;
+      if (judged.verdict !== 'wrong') {
+        if (!tryApplyUci(chessRef.current, uci)) return false;
         setFen(chessRef.current.fen());
         audioVfx.playMove(pack, vol);
         const next = cursor + 1;
-        if (next >= p.moves.length || chessRef.current.isCheckmate()) {
+        if (next >= p.moves.length || judged.verdict !== 'correct') {
           audioVfx.playSuccess(pack, vol);
           const pr = await ensureProgress();
           const claimed = Array.from(new Set([...pr.adventClaimedDays, activeBoardMode.day]));
@@ -314,7 +330,6 @@ export const EventsPage: React.FC = () => {
         }
         return true;
       }
-      chessRef.current.undo();
       audioVfx.playError(pack, vol);
       return false;
     }
@@ -322,13 +337,14 @@ export const EventsPage: React.FC = () => {
     if (activeBoardMode.kind === 'boss_stage1') {
       const p = activeBoardMode.puzzle;
       const expected = p.moves[cursor];
-      const mv = chessRef.current.move({ from, to, promotion: promo });
-      if (!mv) return false;
-      const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-      if (uci === expected || chessRef.current.isCheckmate()) {
+      const judged = await judgeBoardMove(chessRef.current, from, to, promo, expected);
+      if (!judged || chessRef.current.fen() !== judged.fenBefore) return false;
+      const uci = judged.uci;
+      if (judged.verdict !== 'wrong') {
+        if (!tryApplyUci(chessRef.current, uci)) return false;
         setFen(chessRef.current.fen());
         const next = cursor + 1;
-        if (next >= p.moves.length || chessRef.current.isCheckmate()) {
+        if (next >= p.moves.length || judged.verdict !== 'correct') {
           const nextSolved = activeBoardMode.solved + 1;
           audioVfx.playSuccess(pack, vol);
           if (nextSolved >= activeBoardMode.total) {
@@ -358,7 +374,6 @@ export const EventsPage: React.FC = () => {
         }
         return true;
       }
-      chessRef.current.undo();
       return false;
     }
 
@@ -445,8 +460,13 @@ export const EventsPage: React.FC = () => {
     : activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3'
       ? 'w'
       : activeBoardMode.kind === 'prologue'
-        ? fenTurn(config?.prologue.puzzles[activeBoardMode.idx]?.fen ?? fen)
+        ? opposite(fenTurn(config?.prologue.puzzles[activeBoardMode.idx]?.fen ?? fen))
         : opposite(fenTurn(activeBoardMode.puzzle.fen));
+
+  // Last move of the puzzle board (the opponent's setup move first, like on Lichess); `fen` changes on every move
+  const puzzleHistory = fen ? chessRef.current.history({ verbose: true }) : [];
+  const puzzleLastMoveObj = puzzleHistory[puzzleHistory.length - 1];
+  const puzzleLastMove = puzzleLastMoveObj ? { from: puzzleLastMoveObj.from, to: puzzleLastMoveObj.to } : null;
 
   if (!profile || !config) return <div className="cq-card">Загрузка зимнего события 2026...</div>;
 
@@ -568,7 +588,7 @@ export const EventsPage: React.FC = () => {
               moveEffect="frost-shatter"
               showCoordinates={profile.settings.showCoordinates}
               interactive={!botThinking}
-              lastMove={activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3' ? bossLastMove : null}
+              lastMove={activeBoardMode.kind === 'boss_stage2' || activeBoardMode.kind === 'boss_stage3' ? bossLastMove : puzzleLastMove}
               onMoveAttempt={handleEventBoardMove}
             />
             <div className="cq-card">
@@ -667,11 +687,12 @@ export const EventsPage: React.FC = () => {
                 orientation={chessRef.current.turn()}
                 onMoveAttempt={async (from, to, promo) => {
                   const exp = stormPuzzle.moves[stormCursor];
-                  const mv = chessRef.current.move({ from, to, promotion: promo });
-                  if (!mv) return false;
-                  if (`${mv.from}${mv.to}${mv.promotion || ''}` === exp || chessRef.current.isCheckmate()) {
+                  const judged = await judgeBoardMove(chessRef.current, from, to, promo, exp);
+                  if (!judged || chessRef.current.fen() !== judged.fenBefore) return false;
+                  if (judged.verdict !== 'wrong') {
+                    if (!tryApplyUci(chessRef.current, judged.uci)) return false;
                     const nxt = stormCursor + 1;
-                    if (nxt >= stormPuzzle.moves.length || chessRef.current.isCheckmate()) {
+                    if (nxt >= stormPuzzle.moves.length || judged.verdict !== 'correct') {
                       setStormScore((s) => s + 1);
                       const np = await puzzleRepo.getNextPuzzle({ targetLichessRating: 1680 + stormScore * 35 });
                       const nc = new Chess(np.fen);
@@ -682,11 +703,10 @@ export const EventsPage: React.FC = () => {
                     } else {
                       setStormCursor(nxt + 1);
                       const rep = stormPuzzle.moves[nxt];
-                      if (rep) chessRef.current.move({ from: rep.slice(0, 2), to: rep.slice(2, 4), promotion: rep[4] });
+                      if (rep) tryApplyUci(chessRef.current, rep);
                     }
                     return true;
                   }
-                  chessRef.current.undo();
                   setStormTimer((t) => Math.max(0, t - 10));
                   return false;
                 }}

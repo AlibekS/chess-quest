@@ -258,8 +258,14 @@ export interface InteractiveBoardStep {
   fen: string;
   prompt: string;
   expectedUci: string;
+  /** Other moves the engine rates as equally good (filled by scripts/verify-content.mjs --write) */
+  acceptUci?: string[];
   arrows: [string, string][];
   explanation: string;
+  /** Source puzzle on lichess.org (scenes built by scripts/build-lesson-scenes.mjs) */
+  lichessId?: string;
+  /** The opponent's move that led to `fen` (highlighted as the last move) */
+  setupUci?: string;
 }
 
 export interface QuizQuestion {

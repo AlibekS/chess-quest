@@ -95,7 +95,9 @@ export async function verifyLine(engine, fen, moves, { setup = true, goal = 'win
           else warn(msg);
         }
       }
-    } else if (mineV < bestV - (best.mate !== null ? 0 : 60)) {
+    } else if (bestV > -300 && mineV < bestV - (best.mate !== null ? 0 : 60)) {
+      // The defence only matters while the defender is not already lost: in a lost position Lichess may pick a
+      // reply that loses a little faster, which does not change the solver's task
       err(`opponent reply ${i} ${uci} (${fmt(mine)}) is not the best defence ${best.move} (${fmt(best)}) in ${before}`);
     }
     applyUci(chess, uci);

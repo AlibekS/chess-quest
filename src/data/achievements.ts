@@ -1,0 +1,82 @@
+import type { Achievement } from '../types/models';
+
+export const ACHIEVEMENTS_CATALOG: Achievement[] = [
+  // Puzzles (22)
+  { id: 'ach-p-1', title: 'Первый расчёт', description: 'Решить первую задачу', category: 'puzzles', rarity: 'common', target: 1, rewardCoins: 20 },
+  { id: 'ach-p-10', title: 'Разминка зрения', description: 'Решить 10 задач', category: 'puzzles', rarity: 'common', target: 10, rewardCoins: 35 },
+  { id: 'ach-p-50', title: 'Тактический боец', description: 'Решить 50 задач', category: 'puzzles', rarity: 'rare', target: 50, rewardCoins: 75 },
+  { id: 'ach-p-150', title: 'Острый глаз', description: 'Решить 150 задач', category: 'puzzles', rarity: 'epic', target: 150, rewardCoins: 150 },
+  { id: 'ach-p-500', title: 'Машина тактики', description: 'Решить 500 задач', category: 'puzzles', rarity: 'legendary', target: 500, rewardCoins: 350 },
+  { id: 'ach-fork-25', title: 'Вилочный хирург', description: 'Решить 25 задач на тему «Вилка»', category: 'puzzles', rarity: 'common', target: 25, rewardCoins: 45 },
+  { id: 'ach-fork-100', title: 'Сто вилок', description: 'Решить 100 задач на тему «Вилка»', category: 'puzzles', rarity: 'epic', target: 100, rewardCoins: 140 },
+  { id: 'ach-pin-25', title: 'Железная связка', description: 'Решить 25 задач на тему «Связка»', category: 'puzzles', rarity: 'common', target: 25, rewardCoins: 45 },
+  { id: 'ach-pin-100', title: 'Мастер паралича', description: 'Решить 100 задач на тему «Связка»', category: 'puzzles', rarity: 'epic', target: 100, rewardCoins: 140 },
+  { id: 'ach-skewer-25', title: 'Сквозь броню', description: 'Решить 25 задач на сквозной удар', category: 'puzzles', rarity: 'rare', target: 25, rewardCoins: 55 },
+  { id: 'ach-discovered-25', title: 'Вскрытый огонь', description: 'Решить 25 задач на вскрытое нападение', category: 'puzzles', rarity: 'rare', target: 25, rewardCoins: 55 },
+  { id: 'ach-intermezzo-20', title: 'Между строк', description: 'Решить 20 задач с промежуточным ходом', category: 'puzzles', rarity: 'rare', target: 20, rewardCoins: 65 },
+  { id: 'ach-sacrifice-25', title: 'Наследник Таля', description: 'Решить 25 задач с жертвой фигуры', category: 'puzzles', rarity: 'rare', target: 25, rewardCoins: 70 },
+  { id: 'ach-quiet-15', title: 'Тишина перед бурей', description: 'Решить 15 задач с тихим ходом', category: 'puzzles', rarity: 'epic', target: 15, rewardCoins: 90 },
+  { id: 'ach-zugzwang-10', title: 'Безвыходность', description: 'Решить 10 задач на цугцванг', category: 'puzzles', rarity: 'epic', target: 10, rewardCoins: 100 },
+  { id: 'ach-endgame-30', title: 'Технарь эндшпиля', description: 'Решить 30 эндшпильных задач', category: 'puzzles', rarity: 'rare', target: 30, rewardCoins: 75 },
+  { id: 'ach-deep-10', title: 'Гроссмейстерский расчёт', description: 'Пройти 10 задач в режиме «Расчёт на глубину»', category: 'puzzles', rarity: 'epic', target: 10, rewardCoins: 120 },
+  { id: 'ach-storm-12', title: 'Грозовой фронт', description: 'Набрать 12+ очков в Шторме за 3 минуты', category: 'puzzles', rarity: 'rare', target: 12, rewardCoins: 80 },
+  { id: 'ach-storm-20', title: 'Ураган тактики', description: 'Набрать 20+ очков в Шторме за 3 минуты', category: 'puzzles', rarity: 'legendary', target: 20, rewardCoins: 220 },
+  { id: 'ach-blind-5', title: 'Слепое видение', description: 'Решить 5 задач в режиме слепой визуализации', category: 'puzzles', rarity: 'epic', target: 5, rewardCoins: 110 },
+  { id: 'ach-srs-15', title: 'Шрам превращён в силу', description: 'Закрыть 15 карточек в «Работе над ошибками»', category: 'puzzles', rarity: 'rare', target: 15, rewardCoins: 80 },
+  { id: 'ach-streak-10', title: 'Горячая рука', description: 'Сделать серию из 10 верных задач подряд', category: 'puzzles', rarity: 'rare', target: 10, rewardCoins: 70 },
+
+  // Diagnostic & Growth (9)
+  { id: 'ach-diag-1', title: 'Первый сканер', description: 'Сыграть первую партию диагностики', category: 'diagnostic', rarity: 'common', target: 1, rewardCoins: 35 },
+  { id: 'ach-diag-full', title: 'Рентген игры', description: 'Завершить все 4 партии полной диагностики (5+0 и 15+10)', category: 'diagnostic', rarity: 'epic', target: 4, rewardCoins: 180 },
+  { id: 'ach-diag-retake', title: 'Ревизия прогресса', description: 'Пройти пересдачу диагностики и сравнить радар', category: 'diagnostic', rarity: 'rare', target: 2, rewardCoins: 100 },
+  { id: 'ach-sync-ext', title: 'Живой рейтинг Atallum', description: 'Синхронизировать профиль Chess.com и Lichess', category: 'diagnostic', rarity: 'common', target: 1, rewardCoins: 40 },
+  { id: 'ach-elo-1900', title: 'Порог кандидата', description: 'Достичь рейтинга 1900 Lichess-эквивалента в задачах', category: 'diagnostic', rarity: 'epic', target: 1900, rewardCoins: 150 },
+  { id: 'ach-elo-2100', title: 'Мастерская высота', description: 'Достичь рейтинга 2100 Lichess-эквивалента в задачах', category: 'diagnostic', rarity: 'legendary', target: 2100, rewardCoins: 320 },
+  { id: 'ach-day-3', title: 'Ритм тренировок', description: 'Держать серию активности 3 дня подряд', category: 'diagnostic', rarity: 'common', target: 3, rewardCoins: 50 },
+  { id: 'ach-day-7', title: 'Неделя без пропусков', description: 'Держать серию активности 7 дней подряд', category: 'diagnostic', rarity: 'rare', target: 7, rewardCoins: 120 },
+  { id: 'ach-day-30', title: 'Железная привычка', description: 'Держать серию активности 30 дней подряд', category: 'diagnostic', rarity: 'legendary', target: 30, rewardCoins: 400 },
+
+  // Lessons & Steps (10)
+  { id: 'ach-les-1', title: 'Первый конспект', description: 'Пройти первый урок (видео/сцена + квиз)', category: 'lessons', rarity: 'common', target: 1, rewardCoins: 30 },
+  { id: 'ach-les-10', title: 'Осознанная база', description: 'Пройти 10 уроков', category: 'lessons', rarity: 'rare', target: 10, rewardCoins: 90 },
+  { id: 'ach-les-25', title: 'Гроза теории', description: 'Пройти 25 уроков', category: 'lessons', rarity: 'epic', target: 25, rewardCoins: 200 },
+  { id: 'ach-quiz-perfect', title: 'Без единого промаха', description: 'Сдать 5 мини-квизов в уроках на 100%', category: 'lessons', rarity: 'rare', target: 5, rewardCoins: 85 },
+  { id: 'ach-exam-1', title: 'Скуку прочь!', description: 'Сдать экзамен на пропуск ступени с 80%+', category: 'lessons', rarity: 'rare', target: 1, rewardCoins: 120 },
+  { id: 'ach-exam-3', title: 'Экстернат', description: 'Пропустить 3 ступени через экзамены', category: 'lessons', rarity: 'epic', target: 3, rewardCoins: 240 },
+  { id: 'ach-step-6', title: 'За гранью 1500', description: 'Освоить Ступень 6 (Стратегия I)', category: 'lessons', rarity: 'rare', target: 1, rewardCoins: 130 },
+  { id: 'ach-step-10', title: 'Властелин ладейников', description: 'Освоить Ступень 10 (Эндшпиль II)', category: 'lessons', rarity: 'epic', target: 1, rewardCoins: 210 },
+  { id: 'ach-step-12', title: 'Вершина пути', description: 'Освоить финальную Ступень 12 (Мастерство)', category: 'lessons', rarity: 'legendary', target: 1, rewardCoins: 450 },
+  { id: 'ach-custom-les', title: 'Свой архив', description: 'Добавить собственный видеоурок в каталог', category: 'lessons', rarity: 'common', target: 1, rewardCoins: 35 },
+
+  // Arena & Pro-growth (10)
+  { id: 'ach-spar-1', title: 'Бой с тенью', description: 'Сыграть первую партию в Арене спарринга', category: 'arena', rarity: 'common', target: 1, rewardCoins: 30 },
+  { id: 'ach-spar-win5', title: 'Охотник на ботов', description: 'Одержать 5 побед против персон ботов', category: 'arena', rarity: 'rare', target: 5, rewardCoins: 100 },
+  { id: 'ach-bot-all', title: 'Пять стихий', description: 'Победить каждую из 5 персон ботов хотя бы по разу', category: 'arena', rarity: 'epic', target: 5, rewardCoins: 250 },
+  { id: 'ach-tt-5', title: 'Стальные нервы', description: 'Выиграть или удержать 5 позиций в «Цейтнот-Арене 30с»', category: 'arena', rarity: 'rare', target: 5, rewardCoins: 110 },
+  { id: 'ach-gm-guess-1', title: 'Мысль чемпиона', description: 'Завершить партию «Угадай ход гроссмейстера» с точностью 70%+', category: 'arena', rarity: 'rare', target: 1, rewardCoins: 95 },
+  { id: 'ach-opening-lab', title: 'Дебютный архитектор', description: 'Отработать 10 дебютных позиций в Лаборатории', category: 'arena', rarity: 'rare', target: 10, rewardCoins: 85 },
+  { id: 'ach-curator-5', title: 'Диалог с куратором', description: 'Разобрать 5 позиций с помощью ИИ-Куратора', category: 'arena', rarity: 'common', target: 5, rewardCoins: 40 },
+  { id: 'ach-analysis-10', title: 'Глубокий разбор', description: 'Проанализировать 10 партий со Stockfish 19', category: 'arena', rarity: 'rare', target: 10, rewardCoins: 95 },
+  { id: 'ach-imported-5', title: 'Работа по живому', description: 'Импортировать и разобрать партии с Chess.com/Lichess', category: 'arena', rarity: 'common', target: 1, rewardCoins: 45 },
+  { id: 'ach-convert-10', title: 'Холодная реализация', description: 'Дожать 10 позиций с перевесом +2 и выше без зевка', category: 'arena', rarity: 'epic', target: 10, rewardCoins: 160 },
+
+  // Labyrinth (8)
+  { id: 'ach-lab-enter', title: 'Шаг в туман', description: 'Начать первый забег в Шахматный лабиринт', category: 'labyrinth', rarity: 'common', target: 1, rewardCoins: 25 },
+  { id: 'ach-lab-rooms20', title: 'Искатель коридоров', description: 'Пройти суммарно 20 комнат Лабиринта', category: 'labyrinth', rarity: 'rare', target: 20, rewardCoins: 90 },
+  { id: 'ach-lab-floor1', title: 'Страж первого этажа', description: 'Победить босса этажа в Лабиринте', category: 'labyrinth', rarity: 'rare', target: 1, rewardCoins: 100 },
+  { id: 'ach-lab-clear', title: 'Покоритель Лабиринта', description: 'Пройти весь 3-этажный забег Лабиринта целиком', category: 'labyrinth', rarity: 'legendary', target: 1, rewardCoins: 350 },
+  { id: 'ach-lab-relic5', title: 'Коллекционер реликвий', description: 'Собрать 5 реликвий за забеги в Лабиринт', category: 'labyrinth', rarity: 'rare', target: 5, rewardCoins: 80 },
+  { id: 'ach-lab-knight', title: 'Маршрут коня', description: 'Пройти мини-игру «Маршрут коня» без провалов', category: 'labyrinth', rarity: 'rare', target: 1, rewardCoins: 75 },
+  { id: 'ach-lab-coords', title: 'Снайпер доски', description: 'Набрать 15+ полей в координатном блиц-испытании', category: 'labyrinth', rarity: 'rare', target: 15, rewardCoins: 75 },
+  { id: 'ach-lab-treasure', title: 'Ключник сокровищниц', description: 'Открыть 3 бонусные сокровищницы ключами за уроки', category: 'labyrinth', rarity: 'epic', target: 3, rewardCoins: 140 },
+
+  // Events & Secret (8)
+  { id: 'ach-win-prologue', title: 'Искры на снегу', description: 'Пройти зимний пролог события 2026', category: 'events', rarity: 'common', target: 1, rewardCoins: 50 },
+  { id: 'ach-win-advent6', title: 'Половина Адвента', description: 'Открыть 6 подарков Адвента 2026', category: 'events', rarity: 'rare', target: 6, rewardCoins: 100 },
+  { id: 'ach-win-advent12', title: 'Новогодний марафонец', description: 'Собрать все 12 дней Адвента 2026', category: 'events', rarity: 'epic', target: 12, rewardCoins: 220 },
+  { id: 'ach-win-boss', title: 'Ледокол', description: 'Победить босса «Ледяной Ферзь» в Зимней шахматной ночи 2026', category: 'events', rarity: 'legendary', target: 1, rewardCoins: 400, rewardItemId: 'item-title-snow-gm' },
+  { id: 'ach-shop-3', title: 'Стиль мастера', description: 'Приобрести 3 предмета кастомизации за монеты Знания', category: 'secret', rarity: 'common', target: 3, rewardCoins: 45 },
+  { id: 'ach-theme-all', title: 'Хамелеон арены', description: 'Опробовать переключение тем оформления', category: 'secret', rarity: 'common', target: 3, rewardCoins: 35 },
+  { id: 'ach-secret-night', title: 'Полуночный шахматист', description: 'Секрет: решить задачу или сыграть партию после полуночи', category: 'secret', rarity: 'rare', target: 1, rewardCoins: 90, hidden: true },
+  { id: 'ach-secret-smothered', title: 'Эстетика спёртого мата', description: 'Секрет: решить задачу с темой «Спёртый мат»', category: 'secret', rarity: 'epic', target: 1, rewardCoins: 120, hidden: true },
+];

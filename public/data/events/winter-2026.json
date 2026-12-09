@@ -1,0 +1,119 @@
+{
+  "id": "winter-night-2026",
+  "title": "Зимняя шахматная ночь 2026",
+  "titleEn": "Winter Chess Night 2026",
+  "subtitle": "Сезонный праздник Рождества и Нового года: Адвент, Новогодний Шторм и рейд на Ледяного Ферзя",
+  "startDate": "2026-12-08",
+  "endDate": "2027-01-10",
+  "themeOverride": "winter-ice",
+  "rewards": {
+    "themeId": "winter-ice",
+    "pieceSetId": "ice-crystal",
+    "avatarId": "avatar-snowman-gm",
+    "frameId": "frame-frost-crown",
+    "title": "Снежный гроссмейстер 2026",
+    "bonusCoins": 600
+  },
+  "prologue": {
+    "id": "winter-prologue",
+    "title": "Пролог: Ледяная метель у доски",
+    "description": "Стартовое испытание декабря: реши 3 зимние комбинации и получи 120 Знаний + пропуск в зал подготовки.",
+    "availableFrom": "2026-12-08",
+    "puzzles": [
+      {
+        "id": "wp-1",
+        "title": "Замороженный король",
+        "fen": "5rk1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1",
+        "moves": ["e1e8"],
+        "hint": "Проверьте 8-ю горизонталь!",
+        "rewardCoins": 40
+      },
+      {
+        "id": "wp-2",
+        "title": "Ледяная вилка коня",
+        "fen": "4k3/8/8/3q4/8/2N5/8/4K3 w - - 0 1",
+        "moves": ["c3d5"],
+        "hint": "Ферзь чёрных без прикрытия прямо под боем или вилкой.",
+        "rewardCoins": 40
+      },
+      {
+        "id": "wp-3",
+        "title": "Прорыв сквозь вьюгу",
+        "fen": "4k3/4P3/4K3/8/8/8/8/8 w - - 0 1",
+        "moves": ["e6d6", "e8f7", "e7e8q"],
+        "hint": "Проходная пешка под защитой короля.",
+        "rewardCoins": 40
+      }
+    ]
+  },
+  "advent": {
+    "id": "winter-advent",
+    "title": "Фаза 1: Адвент-календарь (12 подарков)",
+    "startDate": "2026-12-20",
+    "endDate": "2026-12-31",
+    "days": [
+      { "day": 1, "date": "2026-12-20", "title": "День 1: Снежный форпост", "theme": "fork", "minRating": 1700, "rewardCoins": 45, "gift": "30 Знаний + бонус XP" },
+      { "day": 2, "date": "2026-12-21", "title": "День 2: Хрустальная связка", "theme": "pin", "minRating": 1750, "rewardCoins": 45, "gift": "45 Знаний" },
+      { "day": 3, "date": "2026-12-22", "title": "День 3: Игла сквозь короля", "theme": "skewer", "minRating": 1780, "rewardCoins": 50, "gift": "50 Знаний" },
+      { "day": 4, "date": "2026-12-23", "title": "День 4: Вскрытый выстрел", "theme": "discoveredAttack", "minRating": 1800, "rewardCoins": 55, "gift": "55 Знаний" },
+      { "day": 5, "date": "2026-12-24", "title": "День 5: Сочельник — Отвлечение", "theme": "deflection", "minRating": 1820, "rewardCoins": 75, "gift": "75 Знаний + Заморозка серии" },
+      { "day": 6, "date": "2026-12-25", "title": "День 6: Католическое Рождество — Жертва на короля", "theme": "sacrifice", "minRating": 1850, "rewardCoins": 100, "gift": "Аватар «Снеговик-гроссмейстер»" },
+      { "day": 7, "date": "2026-12-26", "title": "День 7: Промежуточный удар", "theme": "intermezzo", "minRating": 1850, "rewardCoins": 60, "gift": "60 Знаний" },
+      { "day": 8, "date": "2026-12-27", "title": "День 8: Ловушка для ферзя", "theme": "trappedPiece", "minRating": 1860, "rewardCoins": 60, "gift": "60 Знаний" },
+      { "day": 9, "date": "2026-12-28", "title": "День 9: Снежный эндшпиль", "theme": "rookEndgame", "minRating": 1880, "rewardCoins": 70, "gift": "70 Знаний" },
+      { "day": 10, "date": "2026-12-29", "title": "День 10: Тихий морозный ход", "theme": "quietMove", "minRating": 1900, "rewardCoins": 80, "gift": "80 Знаний" },
+      { "day": 11, "date": "2026-12-30", "title": "День 11: Цугцванг у камина", "theme": "zugzwang", "minRating": 1920, "rewardCoins": 90, "gift": "90 Знаний" },
+      { "day": 12, "date": "2026-12-31", "title": "День 12: Предновогодний расчёт", "theme": "veryLong", "minRating": 1950, "rewardCoins": 150, "gift": "Рамка «Корона инея» + 150 Знаний" }
+    ]
+  },
+  "newYearMarathon": {
+    "id": "winter-storm",
+    "title": "Фаза 2: Новогодняя ночь — Марафон Шторма",
+    "date": "2026-12-31",
+    "durationSec": 180,
+    "targetScore": 12,
+    "rewardCoins": 220,
+    "description": "3-минутный шторм тактики с праздничным эффектом снега! Побей планку 12 задач и забери зимнюю экипировку."
+  },
+  "boss": {
+    "id": "ice-queen",
+    "name": "Ледяной Ферзь",
+    "nameEn": "The Ice Queen",
+    "title": "Владычица Зимней Шахматной Ночи 2026",
+    "portrait": "assets/characters/boss_ice_queen.webp",
+    "baseElo": 1680,
+    "weakenedElo": 1490,
+    "weaknessTheme": "exposedKing",
+    "weaknessLabelRu": "Атака на застрявшего/оголённого короля и темповые удары",
+    "timeControl": { "baseSec": 300, "incSec": 5, "playerBonusSec": 60 },
+    "taunts": {
+      "intro": "Твои комбинации застынут быстрее, чем пешка дойдёт до поля превращения. Покажи, чего стоит твой рейтинг!",
+      "check": "Холодный расчёт важнее горячей головы, претендент.",
+      "playerAdvantage": "Хм... Твоя атака пробивает мой ледяной панцирь! Неплохо для 1500+.",
+      "bossAdvantage": "Лёд смыкается вокруг твоего короля. Сдаёшься или считаешь до конца?",
+      "defeat": "Изумительно! Зима отступает перед точным расчётом. Титул «Снежный гроссмейстер 2026» — твой!"
+    },
+    "stages": [
+      {
+        "stage": 1,
+        "title": "Этап I: Расколоть ледяной щит",
+        "description": "Решите 4 тактические задачи по уязвимости босса (оголённый король), чтобы снизить рейтинг Ледяного Ферзя с 1680 до 1490 и получить +60 сек на часы!",
+        "puzzleCount": 4,
+        "theme": "exposedKing"
+      },
+      {
+        "stage": 2,
+        "title": "Этап II: Ледяной эндшпиль",
+        "description": "Спасите или выиграйте контрольный ладейный эндшпиль (Лусена/проходная пешка) против защиты Ледяного Ферзя.",
+        "fen": "3R4/8/2K5/3P4/8/8/4r3/3k4 w - - 0 1",
+        "goal": "win_or_draw"
+      },
+      {
+        "stage": 3,
+        "title": "Этап III: Финальная дуэль на арене",
+        "description": "Полноценная партия 5+5 (+бонус времени за этап 1) против босса «Ледяной Ферзь». Победа открывает весь легендарный зимний сет!",
+        "fen": "start"
+      }
+    ]
+  }
+}

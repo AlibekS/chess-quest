@@ -1,0 +1,538 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-08T11:34:17.877Z",
+  "totalPuzzles": 212000,
+  "themes": [
+    "fork",
+    "pin",
+    "skewer",
+    "discoveredAttack",
+    "deflection",
+    "attraction",
+    "interference",
+    "xRayAttack",
+    "intermezzo",
+    "clearance",
+    "trappedPiece",
+    "hangingPiece",
+    "sacrifice",
+    "quietMove",
+    "zugzwang",
+    "mateIn1",
+    "mateIn2",
+    "mateIn3",
+    "mateIn4",
+    "backRankMate",
+    "smotheredMate",
+    "exposedKing",
+    "rookEndgame",
+    "pawnEndgame",
+    "queenEndgame",
+    "bishopEndgame",
+    "knightEndgame",
+    "advancedPawn",
+    "promotion",
+    "defensiveMove",
+    "opening",
+    "middlegame",
+    "endgame",
+    "long",
+    "veryLong",
+    "doubleCheck",
+    "capturingDefender",
+    "overloading",
+    "master",
+    "short",
+    "oneMove"
+  ],
+  "themeLabelsRu": {
+    "fork": "Вилка",
+    "pin": "Связка",
+    "skewer": "Сквозной удар",
+    "discoveredAttack": "Вскрытое нападение",
+    "deflection": "Отвлечение",
+    "attraction": "Завлечение",
+    "interference": "Перекрытие",
+    "xRayAttack": "Рентген",
+    "intermezzo": "Промежуточный ход",
+    "clearance": "Освобождение линии",
+    "trappedPiece": "Ловушка фигуры",
+    "hangingPiece": "Висящая фигура",
+    "sacrifice": "Жертва",
+    "quietMove": "Тихий ход",
+    "zugzwang": "Цугцванг",
+    "mateIn1": "Мат в 1 ход",
+    "mateIn2": "Мат в 2 хода",
+    "mateIn3": "Мат в 3 хода",
+    "mateIn4": "Мат в 4 хода",
+    "backRankMate": "Мат по 8-й горизонтали",
+    "smotheredMate": "Спёртый мат",
+    "exposedKing": "Оголённый король",
+    "rookEndgame": "Ладейный эндшпиль",
+    "pawnEndgame": "Пешечный эндшпиль",
+    "queenEndgame": "Ферзевый эндшпиль",
+    "bishopEndgame": "Слоновый эндшпиль",
+    "knightEndgame": "Коневый эндшпиль",
+    "advancedPawn": "Проходная пешка",
+    "promotion": "Превращение пешки",
+    "defensiveMove": "Защитный ход",
+    "opening": "Дебют",
+    "middlegame": "Миттельшпиль",
+    "endgame": "Эндшпиль",
+    "long": "Расчёт (3 хода)",
+    "veryLong": "Глубокий расчёт (4+ хода)",
+    "doubleCheck": "Двойной шах",
+    "capturingDefender": "Уничтожение защитника",
+    "overloading": "Перегрузка",
+    "master": "Из партий мастеров",
+    "short": "Короткая комбинация",
+    "oneMove": "В 1 ход"
+  },
+  "buckets": [
+    {
+      "id": "900-1199",
+      "min": 900,
+      "max": 1199,
+      "count": 18288
+    },
+    {
+      "id": "1200-1399",
+      "min": 1200,
+      "max": 1399,
+      "count": 26087
+    },
+    {
+      "id": "1400-1599",
+      "min": 1400,
+      "max": 1599,
+      "count": 32016
+    },
+    {
+      "id": "1600-1799",
+      "min": 1600,
+      "max": 1799,
+      "count": 38000
+    },
+    {
+      "id": "1800-1999",
+      "min": 1800,
+      "max": 1999,
+      "count": 39658
+    },
+    {
+      "id": "2000-2199",
+      "min": 2000,
+      "max": 2199,
+      "count": 32951
+    },
+    {
+      "id": "2200-2600",
+      "min": 2200,
+      "max": 2600,
+      "count": 25000
+    }
+  ],
+  "themeCounts": {
+    "fork": 25564,
+    "pin": 16204,
+    "skewer": 4318,
+    "discoveredAttack": 12129,
+    "deflection": 11211,
+    "attraction": 10873,
+    "interference": 1133,
+    "xRayAttack": 835,
+    "intermezzo": 3415,
+    "clearance": 3805,
+    "trappedPiece": 3445,
+    "hangingPiece": 7220,
+    "sacrifice": 20496,
+    "quietMove": 11325,
+    "zugzwang": 2952,
+    "mateIn1": 10646,
+    "mateIn2": 17591,
+    "mateIn3": 6847,
+    "mateIn4": 1542,
+    "backRankMate": 1762,
+    "smotheredMate": 677,
+    "exposedKing": 8683,
+    "rookEndgame": 10854,
+    "pawnEndgame": 9278,
+    "queenEndgame": 2545,
+    "bishopEndgame": 3537,
+    "knightEndgame": 2120,
+    "advancedPawn": 15344,
+    "promotion": 5294,
+    "defensiveMove": 17268,
+    "opening": 9586,
+    "middlegame": 101344,
+    "endgame": 101070,
+    "long": 73690,
+    "veryLong": 22897,
+    "doubleCheck": 1533,
+    "capturingDefender": 1874,
+    "overloading": 0,
+    "master": 30284,
+    "short": 102878,
+    "oneMove": 10717
+  },
+  "themeCounts1000to2400": {
+    "fork": 23747,
+    "pin": 15241,
+    "skewer": 4004,
+    "discoveredAttack": 11462,
+    "deflection": 10588,
+    "attraction": 10447,
+    "interference": 1083,
+    "xRayAttack": 807,
+    "intermezzo": 3267,
+    "clearance": 3469,
+    "trappedPiece": 3348,
+    "hangingPiece": 6788,
+    "sacrifice": 19278,
+    "quietMove": 9704,
+    "zugzwang": 2652,
+    "mateIn1": 8783,
+    "mateIn2": 16147,
+    "mateIn3": 6594,
+    "mateIn4": 1498,
+    "backRankMate": 1507,
+    "smotheredMate": 602,
+    "exposedKing": 8065,
+    "rookEndgame": 9929,
+    "pawnEndgame": 8286,
+    "queenEndgame": 2346,
+    "bishopEndgame": 3243,
+    "knightEndgame": 1895,
+    "advancedPawn": 14234,
+    "promotion": 4927,
+    "defensiveMove": 15363,
+    "opening": 9040,
+    "middlegame": 94655,
+    "endgame": 92856,
+    "long": 69169,
+    "veryLong": 19875,
+    "doubleCheck": 1470,
+    "capturingDefender": 1809,
+    "overloading": 0,
+    "master": 28096,
+    "short": 96984,
+    "oneMove": 8849
+  },
+  "shards": [
+    {
+      "file": "shard-900-1199-0.json",
+      "bucket": "900-1199",
+      "minRating": 900,
+      "maxRating": 979,
+      "count": 5000
+    },
+    {
+      "file": "shard-900-1199-1.json",
+      "bucket": "900-1199",
+      "minRating": 979,
+      "maxRating": 1077,
+      "count": 5000
+    },
+    {
+      "file": "shard-900-1199-2.json",
+      "bucket": "900-1199",
+      "minRating": 1077,
+      "maxRating": 1155,
+      "count": 5000
+    },
+    {
+      "file": "shard-900-1199-3.json",
+      "bucket": "900-1199",
+      "minRating": 1155,
+      "maxRating": 1199,
+      "count": 3288
+    },
+    {
+      "file": "shard-1200-1399-0.json",
+      "bucket": "1200-1399",
+      "minRating": 1200,
+      "maxRating": 1241,
+      "count": 5000
+    },
+    {
+      "file": "shard-1200-1399-1.json",
+      "bucket": "1200-1399",
+      "minRating": 1241,
+      "maxRating": 1281,
+      "count": 5000
+    },
+    {
+      "file": "shard-1200-1399-2.json",
+      "bucket": "1200-1399",
+      "minRating": 1281,
+      "maxRating": 1319,
+      "count": 5000
+    },
+    {
+      "file": "shard-1200-1399-3.json",
+      "bucket": "1200-1399",
+      "minRating": 1319,
+      "maxRating": 1355,
+      "count": 5000
+    },
+    {
+      "file": "shard-1200-1399-4.json",
+      "bucket": "1200-1399",
+      "minRating": 1355,
+      "maxRating": 1392,
+      "count": 5000
+    },
+    {
+      "file": "shard-1200-1399-5.json",
+      "bucket": "1200-1399",
+      "minRating": 1392,
+      "maxRating": 1399,
+      "count": 1087
+    },
+    {
+      "file": "shard-1400-1599-0.json",
+      "bucket": "1400-1599",
+      "minRating": 1400,
+      "maxRating": 1430,
+      "count": 5000
+    },
+    {
+      "file": "shard-1400-1599-1.json",
+      "bucket": "1400-1599",
+      "minRating": 1430,
+      "maxRating": 1460,
+      "count": 5000
+    },
+    {
+      "file": "shard-1400-1599-2.json",
+      "bucket": "1400-1599",
+      "minRating": 1460,
+      "maxRating": 1491,
+      "count": 5000
+    },
+    {
+      "file": "shard-1400-1599-3.json",
+      "bucket": "1400-1599",
+      "minRating": 1491,
+      "maxRating": 1525,
+      "count": 5000
+    },
+    {
+      "file": "shard-1400-1599-4.json",
+      "bucket": "1400-1599",
+      "minRating": 1525,
+      "maxRating": 1557,
+      "count": 5000
+    },
+    {
+      "file": "shard-1400-1599-5.json",
+      "bucket": "1400-1599",
+      "minRating": 1557,
+      "maxRating": 1588,
+      "count": 5000
+    },
+    {
+      "file": "shard-1400-1599-6.json",
+      "bucket": "1400-1599",
+      "minRating": 1588,
+      "maxRating": 1599,
+      "count": 2016
+    },
+    {
+      "file": "shard-1600-1799-0.json",
+      "bucket": "1600-1799",
+      "minRating": 1600,
+      "maxRating": 1624,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-1.json",
+      "bucket": "1600-1799",
+      "minRating": 1624,
+      "maxRating": 1648,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-2.json",
+      "bucket": "1600-1799",
+      "minRating": 1648,
+      "maxRating": 1673,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-3.json",
+      "bucket": "1600-1799",
+      "minRating": 1673,
+      "maxRating": 1699,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-4.json",
+      "bucket": "1600-1799",
+      "minRating": 1699,
+      "maxRating": 1725,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-5.json",
+      "bucket": "1600-1799",
+      "minRating": 1725,
+      "maxRating": 1753,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-6.json",
+      "bucket": "1600-1799",
+      "minRating": 1753,
+      "maxRating": 1782,
+      "count": 5000
+    },
+    {
+      "file": "shard-1600-1799-7.json",
+      "bucket": "1600-1799",
+      "minRating": 1782,
+      "maxRating": 1799,
+      "count": 3000
+    },
+    {
+      "file": "shard-1800-1999-0.json",
+      "bucket": "1800-1999",
+      "minRating": 1800,
+      "maxRating": 1822,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-1.json",
+      "bucket": "1800-1999",
+      "minRating": 1822,
+      "maxRating": 1847,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-2.json",
+      "bucket": "1800-1999",
+      "minRating": 1847,
+      "maxRating": 1876,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-3.json",
+      "bucket": "1800-1999",
+      "minRating": 1876,
+      "maxRating": 1903,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-4.json",
+      "bucket": "1800-1999",
+      "minRating": 1903,
+      "maxRating": 1926,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-5.json",
+      "bucket": "1800-1999",
+      "minRating": 1926,
+      "maxRating": 1951,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-6.json",
+      "bucket": "1800-1999",
+      "minRating": 1951,
+      "maxRating": 1976,
+      "count": 5000
+    },
+    {
+      "file": "shard-1800-1999-7.json",
+      "bucket": "1800-1999",
+      "minRating": 1976,
+      "maxRating": 1999,
+      "count": 4658
+    },
+    {
+      "file": "shard-2000-2199-0.json",
+      "bucket": "2000-2199",
+      "minRating": 2000,
+      "maxRating": 2028,
+      "count": 5000
+    },
+    {
+      "file": "shard-2000-2199-1.json",
+      "bucket": "2000-2199",
+      "minRating": 2028,
+      "maxRating": 2057,
+      "count": 5000
+    },
+    {
+      "file": "shard-2000-2199-2.json",
+      "bucket": "2000-2199",
+      "minRating": 2057,
+      "maxRating": 2085,
+      "count": 5000
+    },
+    {
+      "file": "shard-2000-2199-3.json",
+      "bucket": "2000-2199",
+      "minRating": 2085,
+      "maxRating": 2113,
+      "count": 5000
+    },
+    {
+      "file": "shard-2000-2199-4.json",
+      "bucket": "2000-2199",
+      "minRating": 2113,
+      "maxRating": 2147,
+      "count": 5000
+    },
+    {
+      "file": "shard-2000-2199-5.json",
+      "bucket": "2000-2199",
+      "minRating": 2147,
+      "maxRating": 2181,
+      "count": 5000
+    },
+    {
+      "file": "shard-2000-2199-6.json",
+      "bucket": "2000-2199",
+      "minRating": 2181,
+      "maxRating": 2199,
+      "count": 2951
+    },
+    {
+      "file": "shard-2200-2600-0.json",
+      "bucket": "2200-2600",
+      "minRating": 2200,
+      "maxRating": 2256,
+      "count": 5000
+    },
+    {
+      "file": "shard-2200-2600-1.json",
+      "bucket": "2200-2600",
+      "minRating": 2256,
+      "maxRating": 2317,
+      "count": 5000
+    },
+    {
+      "file": "shard-2200-2600-2.json",
+      "bucket": "2200-2600",
+      "minRating": 2317,
+      "maxRating": 2387,
+      "count": 5000
+    },
+    {
+      "file": "shard-2200-2600-3.json",
+      "bucket": "2200-2600",
+      "minRating": 2387,
+      "maxRating": 2476,
+      "count": 5000
+    },
+    {
+      "file": "shard-2200-2600-4.json",
+      "bucket": "2200-2600",
+      "minRating": 2476,
+      "maxRating": 2600,
+      "count": 5000
+    }
+  ]
+}

@@ -1,0 +1,275 @@
+:root {
+  --font-display: 'Unbounded', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 28px;
+  --radius-pill: 9999px;
+
+  --text-scale: 1;
+  --motion-duration: 240ms;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-top: env(safe-area-inset-top, 0px);
+
+  /* Default Obsidian Tactics (Neon Chess) */
+  --bg-canvas: #090d14;
+  --bg-surface-1: #101723;
+  --bg-surface-2: #172132;
+  --bg-surface-3: #1e2b40;
+  --bg-glass: rgba(16, 23, 35, 0.84);
+  --surface-noise: radial-gradient(circle at 18% 12%, rgba(20, 217, 196, 0.08), transparent 45%),
+    radial-gradient(circle at 86% 84%, rgba(245, 176, 65, 0.07), transparent 48%);
+
+  --text-primary: #f2f6fc;
+  --text-secondary: #9eb0c7;
+  --text-muted: #697c96;
+
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.18);
+
+  --accent-primary: #14d9c4;
+  --accent-primary-ink: #041d1a;
+  --accent-gold: #f5b041;
+  --accent-gold-ink: #241703;
+  --accent-emerald: #2ee59d;
+  --accent-danger: #ff5c6c;
+  --accent-ice: #6cd6ff;
+
+  --shadow-card: 0 18px 44px rgba(2, 6, 14, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --shadow-glow: 0 0 28px rgba(20, 217, 196, 0.22);
+
+  /* Board defaults */
+  --board-light: #cdd7e4;
+  --board-dark: #495d78;
+  --board-last-move: rgba(245, 176, 65, 0.44);
+  --board-selected: rgba(20, 217, 196, 0.52);
+  --board-check: radial-gradient(circle, rgba(255, 62, 85, 0.92) 0%, rgba(255, 62, 85, 0) 74%);
+  --board-frame: #202d42;
+}
+
+/* 2. Classic Wood (Grandmaster Club) */
+html[data-theme='classic-wood'] {
+  --bg-canvas: #14100d;
+  --bg-surface-1: #1e1712;
+  --bg-surface-2: #281f18;
+  --bg-surface-3: #33271e;
+  --bg-glass: rgba(30, 23, 18, 0.88);
+  --surface-noise: radial-gradient(circle at 20% 10%, rgba(212, 162, 89, 0.1), transparent 45%),
+    radial-gradient(circle at 85% 90%, rgba(164, 98, 52, 0.09), transparent 50%);
+
+  --text-primary: #f8f1e7;
+  --text-secondary: #cbbba8;
+  --text-muted: #8b7a68;
+
+  --border-subtle: rgba(245, 214, 172, 0.11);
+  --border-strong: rgba(245, 214, 172, 0.22);
+
+  --accent-primary: #e0a958;
+  --accent-primary-ink: #241604;
+  --accent-gold: #f2c46d;
+  --accent-emerald: #52c98d;
+  --accent-danger: #e26458;
+  --accent-ice: #8ecae6;
+
+  --shadow-card: 0 18px 42px rgba(8, 5, 2, 0.62), inset 0 1px 0 rgba(255, 224, 178, 0.08);
+  --shadow-glow: 0 0 24px rgba(224, 169, 88, 0.2);
+
+  --board-light: #edd6b4;
+  --board-dark: #9c6a44;
+  --board-last-move: rgba(235, 186, 82, 0.48);
+  --board-selected: rgba(114, 212, 152, 0.5);
+  --board-frame: #3e2818;
+}
+
+/* 3. Winter Ice (Зимняя шахматная ночь 2026) */
+html[data-theme='winter-ice'] {
+  --bg-canvas: #07111d;
+  --bg-surface-1: #0d1c2e;
+  --bg-surface-2: #132840;
+  --bg-surface-3: #1b3654;
+  --bg-glass: rgba(13, 28, 46, 0.86);
+  --surface-noise: radial-gradient(circle at 14% 16%, rgba(118, 220, 255, 0.13), transparent 46%),
+    radial-gradient(circle at 86% 80%, rgba(255, 209, 128, 0.08), transparent 45%);
+
+  --text-primary: #f0f9ff;
+  --text-secondary: #a8cce6;
+  --text-muted: #698fad;
+
+  --border-subtle: rgba(148, 224, 255, 0.14);
+  --border-strong: rgba(148, 224, 255, 0.28);
+
+  --accent-primary: #6de0ff;
+  --accent-primary-ink: #032130;
+  --accent-gold: #ffd479;
+  --accent-emerald: #57ebba;
+  --accent-danger: #ff6b7b;
+  --accent-ice: #bae9ff;
+
+  --shadow-card: 0 20px 48px rgba(2, 10, 22, 0.65), inset 0 1px 0 rgba(190, 240, 255, 0.1);
+  --shadow-glow: 0 0 28px rgba(109, 224, 255, 0.25);
+
+  --board-light: #e2f2fc;
+  --board-dark: #4c7ba3;
+  --board-last-move: rgba(255, 212, 121, 0.44);
+  --board-selected: rgba(109, 224, 255, 0.52);
+  --board-frame: #204263;
+}
+
+/* 4. Sakura (Kyoto Dojo) */
+html[data-theme='sakura'] {
+  --bg-canvas: #151015;
+  --bg-surface-1: #201720;
+  --bg-surface-2: #2b1f2a;
+  --bg-surface-3: #372836;
+  --bg-glass: rgba(32, 23, 32, 0.88);
+  --surface-noise: radial-gradient(circle at 18% 15%, rgba(255, 146, 178, 0.11), transparent 45%),
+    radial-gradient(circle at 84% 85%, rgba(92, 214, 178, 0.08), transparent 48%);
+
+  --text-primary: #fcf2f6;
+  --text-secondary: #d4b8c5;
+  --text-muted: #8f7282;
+
+  --border-subtle: rgba(255, 184, 208, 0.12);
+  --border-strong: rgba(255, 184, 208, 0.24);
+
+  --accent-primary: #ff8fb1;
+  --accent-primary-ink: #2b0a17;
+  --accent-gold: #f5c66e;
+  --accent-emerald: #63dfb5;
+  --accent-danger: #ff6378;
+  --accent-ice: #8bd3dd;
+
+  --shadow-card: 0 18px 42px rgba(10, 4, 10, 0.58), inset 0 1px 0 rgba(255, 210, 225, 0.08);
+  --shadow-glow: 0 0 24px rgba(255, 143, 177, 0.22);
+
+  --board-light: #f6e4ea;
+  --board-dark: #8c5a6c;
+  --board-last-move: rgba(245, 198, 110, 0.48);
+  --board-selected: rgba(99, 223, 181, 0.48);
+  --board-frame: #402632;
+}
+
+/* 5. Minimal Light (Tournament Daylight) */
+html[data-theme='minimal-light'] {
+  --bg-canvas: #f2f4f7;
+  --bg-surface-1: #ffffff;
+  --bg-surface-2: #e9edf3;
+  --bg-surface-3: #dce3ec;
+  --bg-glass: rgba(255, 255, 255, 0.9);
+  --surface-noise: radial-gradient(circle at 15% 15%, rgba(15, 118, 110, 0.05), transparent 45%),
+    radial-gradient(circle at 88% 88%, rgba(217, 119, 6, 0.05), transparent 45%);
+
+  --text-primary: #111827;
+  --text-secondary: #425066;
+  --text-muted: #6c7a91;
+
+  --border-subtle: rgba(17, 24, 39, 0.1);
+  --border-strong: rgba(17, 24, 39, 0.2);
+
+  --accent-primary: #0d9488;
+  --accent-primary-ink: #ffffff;
+  --accent-gold: #d97706;
+  --accent-gold-ink: #ffffff;
+  --accent-emerald: #059669;
+  --accent-danger: #dc2626;
+  --accent-ice: #0284c7;
+
+  --shadow-card: 0 10px 30px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-glow: 0 6px 20px rgba(13, 148, 136, 0.16);
+
+  --board-light: #eef2f6;
+  --board-dark: #6b849e;
+  --board-last-move: rgba(217, 119, 6, 0.35);
+  --board-selected: rgba(13, 148, 136, 0.38);
+  --board-frame: #cbd5e1;
+}
+
+/* 6. Retro Pixel (8-Bit Citadel) */
+html[data-theme='retro-pixel'] {
+  --bg-canvas: #0e1318;
+  --bg-surface-1: #161f28;
+  --bg-surface-2: #1f2b38;
+  --bg-surface-3: #2a3a4c;
+  --bg-glass: rgba(22, 31, 40, 0.94);
+  --surface-noise: none;
+
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
+
+  --text-primary: #f4f7d8;
+  --text-secondary: #a6c48a;
+  --text-muted: #6a8468;
+
+  --border-subtle: rgba(166, 196, 138, 0.24);
+  --border-strong: rgba(247, 208, 70, 0.45);
+
+  --accent-primary: #52e373;
+  --accent-primary-ink: #07220d;
+  --accent-gold: #f7d046;
+  --accent-emerald: #52e373;
+  --accent-danger: #ff595e;
+  --accent-ice: #4cc9f0;
+
+  --shadow-card: 4px 4px 0 rgba(0, 0, 0, 0.65);
+  --shadow-glow: 0 0 16px rgba(82, 227, 115, 0.22);
+
+  --board-light: #e0ebc5;
+  --board-dark: #4f7754;
+  --board-last-move: rgba(247, 208, 70, 0.46);
+  --board-selected: rgba(76, 201, 240, 0.5);
+  --board-frame: #2f4835;
+}
+
+/* Board skin overrides (independent from UI theme) */
+html[data-board='obsidian'] {
+  --board-light: #cdd7e4;
+  --board-dark: #495d78;
+  --board-frame: #1c283b;
+}
+html[data-board='walnut'] {
+  --board-light: #edd6b4;
+  --board-dark: #9c6a44;
+  --board-frame: #3e2818;
+}
+html[data-board='glacier'] {
+  --board-light: #e2f2fc;
+  --board-dark: #4c7ba3;
+  --board-frame: #1c3d5d;
+}
+html[data-board='bamboo'] {
+  --board-light: #e8ecc7;
+  --board-dark: #748e54;
+  --board-frame: #374a24;
+}
+html[data-board='ivory'] {
+  --board-light: #f3f5f8;
+  --board-dark: #6f8096;
+  --board-frame: #3a4659;
+}
+html[data-board='arcade'] {
+  --board-light: #d7e6ba;
+  --board-dark: #476c4d;
+  --board-frame: #273c2a;
+}
+
+/* Colorblind high-contrast board override */
+html[data-colorblind='true'] {
+  --board-light: #f2efe4;
+  --board-dark: #3e6b9c;
+  --board-last-move: rgba(255, 193, 7, 0.55);
+  --board-selected: rgba(230, 97, 0, 0.55);
+}
+
+/* Reduced motion */
+html[data-reduced-motion='true'],
+html[data-reduced-motion='true'] * {
+  --motion-duration: 1ms !important;
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}

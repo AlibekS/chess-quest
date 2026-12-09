@@ -27,6 +27,7 @@ import {
 } from '../modules/puzzles/glicko2';
 import { computePuzzleCoins, computePuzzleXp } from '../modules/economy/EconomyEngine';
 import { ChessBoard2D } from '../components/board/ChessBoard2D';
+import { judgePuzzleMove, type PuzzleVerdict } from '../modules/puzzles/puzzleJudge';
 import { stockfishClient, tryApplyUci } from '../workers/stockfishClient';
 import { audioVfx } from '../services/audioVfxService';
 import { getMentorById } from '../data/characters';
@@ -413,27 +414,20 @@ export const PuzzlesPage: React.FC = () => {
     const pack = profile?.settings.soundPack ?? 'lichess-standard';
     const vol = profile?.settings.soundVolume ?? 0.7;
 
-    let isCorrect = playedUci === expected;
     const puzzleAtMove = puzzle;
-    verifyingRef.current = true;
-    try {
-      // Allow any checkmate or equivalent crushing win via Stockfish check!
-      if (!isCorrect && (testChess.isCheckmate() || puzzle.themes.some((t) => t.startsWith('mate')))) {
-        if (testChess.isCheckmate()) {
-          isCorrect = true;
-        } else {
-          isCorrect = await stockfishClient.verifyAlternativePuzzleMove(testChess.fen(), 450);
-        }
-      } else if (!isCorrect && moveCursor === puzzle.moves.length - 1) {
-        // Final move check via Stockfish for alternative winning move
-        const altOk = await stockfishClient.verifyAlternativePuzzleMove(testChess.fen(), 500);
-        if (altOk) isCorrect = true;
+    let verdict: PuzzleVerdict = playedUci === expected ? 'correct' : testChess.isCheckmate() ? 'mate' : 'wrong';
+    if (verdict === 'wrong') {
+      // A different move may be just as good (another mate, a transposition, the same winning score)
+      verifyingRef.current = true;
+      try {
+        verdict = await judgePuzzleMove(chessRef.current.fen(), playedUci, expected);
+      } finally {
+        verifyingRef.current = false;
       }
-    } catch {
-      // engine failure: keep the strict answer
-    } finally {
-      verifyingRef.current = false;
     }
+    const isCorrect = verdict !== 'wrong';
+    // After a mate or an engine-approved alternative the stored line no longer applies: the puzzle is solved here
+    const endsHere = verdict === 'mate' || verdict === 'equivalent';
     // The puzzle may have changed (timer, skip) while Stockfish was thinking
     if (puzzleRef.current !== puzzleAtMove) return false;
 
@@ -444,9 +438,10 @@ export const PuzzlesPage: React.FC = () => {
       audioVfx.playMoveResult(pack, vol, playedMv, testChess);
 
       const nextIdx = moveCursor + 1;
-      if (nextIdx >= puzzle.moves.length || testChess.isCheckmate()) {
+      if (nextIdx >= puzzle.moves.length || endsHere) {
         // Puzzle Solved!
         setPuzzleStatus('solved');
+        if (verdict === 'equivalent') setHintText('Засчитано: движок оценивает твой ход не хуже авторского решения.');
         setBlindfoldHidden(false);
         audioVfx.playSuccess(pack, vol);
         await recordOutcome(!failedThisPuzzleRef.current);

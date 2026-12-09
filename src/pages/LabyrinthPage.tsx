@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
+import { judgeBoardMove } from '../modules/puzzles/puzzleJudge';
+import { tryApplyUci } from '../workers/stockfishClient';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Compass, Flame, Heart, Key, Shield, Sparkles, Swords, Trophy } from 'lucide-react';
 import { db } from '../db/database';
@@ -268,15 +270,14 @@ export const LabyrinthPage: React.FC = () => {
 
     if (!roomPuzzle) return false;
     const expected = roomPuzzle.moves[roomCursor];
-    const mv = chessRef.current.move({ from, to, promotion: promo });
-    if (!mv) return false;
-    const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-
-    if (uci === expected || chessRef.current.isCheckmate()) {
+    const judged = await judgeBoardMove(chessRef.current, from, to, promo, expected);
+    if (!judged || chessRef.current.fen() !== judged.fenBefore) return false;
+    if (judged.verdict !== 'wrong') {
+      if (!tryApplyUci(chessRef.current, judged.uci)) return false;
       setRoomFen(chessRef.current.fen());
       audioVfx.playMove(pack, vol);
       const next = roomCursor + 1;
-      if (next >= roomPuzzle.moves.length || chessRef.current.isCheckmate()) {
+      if (next >= roomPuzzle.moves.length || judged.verdict !== 'correct') {
         audioVfx.playSuccess(pack, vol);
         setTimeout(() => markNodeCleared(activeRoom), 300);
       } else {
@@ -291,7 +292,6 @@ export const LabyrinthPage: React.FC = () => {
       }
       return true;
     }
-    chessRef.current.undo();
     audioVfx.playError(pack, vol);
     await handleRoomDamage();
     return false;

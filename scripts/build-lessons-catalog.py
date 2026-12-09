@@ -600,6 +600,9 @@ def collect_for_queries(queries, needed, used_ids):
     return verified
 
 
+# NOTE: the boardScene positions below are placeholders. After this script, run
+#   node scripts/build-lesson-scenes.mjs
+# which replaces every lesson's interactiveScene with engine-verified Lichess puzzles (see docs/content-rules.md).
 def main():
     used_ids = set()
     steps_out = []

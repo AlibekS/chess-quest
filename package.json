@@ -11,7 +11,9 @@
     "test:run": "vitest run",
     "build:puzzles": "node scripts/build-puzzle-shards.mjs",
     "verify:puzzles": "node scripts/build-puzzle-shards.mjs --verify",
-    "verify:videos": "node scripts/verify-videos.mjs"
+    "verify:videos": "node scripts/verify-videos.mjs",
+    "verify:content": "node scripts/verify-content.mjs",
+    "build:scenes": "node scripts/build-lesson-scenes.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0",

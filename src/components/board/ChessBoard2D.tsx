@@ -506,11 +506,12 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
                     />
                   )}
                   {isLegal && piece && (
+                    // Lichess-style capture marker: the square's corners are filled around the target piece.
+                    // Must not be clipped to a circle: the gradient starts beyond the inscribed circle.
                     <div
                       style={{
                         position: 'absolute',
-                        inset: 3,
-                        borderRadius: '50%',
+                        inset: 0,
                         background: 'radial-gradient(transparent 0%, transparent 79%, var(--board-move-dest) 80%)',
                         pointerEvents: 'none',
                       }}

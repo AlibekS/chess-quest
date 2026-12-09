@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Chess } from 'chess.js';
+import { judgeBoardMove } from '../modules/puzzles/puzzleJudge';
+import { tryApplyUci } from '../workers/stockfishClient';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Award,
@@ -193,18 +195,18 @@ export const LessonsPage: React.FC = () => {
     }
   };
 
-  const handlePracticeMove = (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
+  const handlePracticeMove = async (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
     if (!practicePuzzle || !activeLesson) return false;
     const expected = practicePuzzle.moves[practiceCursor];
     if (!expected) return false;
-    const mv = practiceChessRef.current.move({ from, to, promotion: promo });
-    if (!mv) return false;
-    const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-    if (uci === expected || practiceChessRef.current.isCheckmate()) {
+    const judged = await judgeBoardMove(practiceChessRef.current, from, to, promo, expected);
+    if (!judged || practiceChessRef.current.fen() !== judged.fenBefore) return false;
+    if (judged.verdict !== 'wrong') {
+      if (!tryApplyUci(practiceChessRef.current, judged.uci)) return false;
       setPracticeFen(practiceChessRef.current.fen());
       audioVfx.playMove(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
       const nextIdx = practiceCursor + 1;
-      if (nextIdx >= practicePuzzle.moves.length || practiceChessRef.current.isCheckmate()) {
+      if (nextIdx >= practicePuzzle.moves.length || judged.verdict !== 'correct') {
         const nextCnt = practiceSolvedCount + 1;
         setPracticeSolvedCount(nextCnt);
         upsertLessonProgress(activeLesson, { practiceSolved: nextCnt });
@@ -221,7 +223,6 @@ export const LessonsPage: React.FC = () => {
       }
       return true;
     }
-    practiceChessRef.current.undo();
     audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
     return false;
   };
@@ -300,17 +301,17 @@ export const LessonsPage: React.FC = () => {
     setExamCursor(1);
   };
 
-  const handleExamMove = (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
+  const handleExamMove = async (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
     const p = examPuzzles[examIdx];
     if (!p || examLocked) return false;
     const expected = p.moves[examCursor];
-    const mv = examChessRef.current.move({ from, to, promotion: promo });
-    if (!mv) return false;
-    const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
-    if (uci === expected || examChessRef.current.isCheckmate()) {
+    const judged = await judgeBoardMove(examChessRef.current, from, to, promo, expected);
+    if (!judged || examChessRef.current.fen() !== judged.fenBefore) return false;
+    if (judged.verdict !== 'wrong') {
+      if (!tryApplyUci(examChessRef.current, judged.uci)) return false;
       setExamFen(examChessRef.current.fen());
       const next = examCursor + 1;
-      if (next >= p.moves.length || examChessRef.current.isCheckmate()) {
+      if (next >= p.moves.length || judged.verdict !== 'correct') {
         audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
         setExamLocked(true);
         setTimeout(() => {
@@ -329,7 +330,6 @@ export const LessonsPage: React.FC = () => {
       }
       return true;
     }
-    examChessRef.current.undo();
     audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
     setExamLocked(true);
     setTimeout(() => {

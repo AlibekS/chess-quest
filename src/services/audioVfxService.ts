@@ -1,8 +1,35 @@
 import type { SoundPackId } from '../types/models';
 
+/** Minimal shape of a chess.js move / position used to pick a sound */
+interface MoveLike {
+  captured?: string;
+  san?: string;
+  flags?: string;
+  promotion?: string;
+}
+interface PositionLike {
+  inCheck(): boolean;
+  isCheckmate(): boolean;
+}
+
+type SampleName = 'Move' | 'Capture' | 'Check' | 'GenericNotify' | 'LowTime' | 'Victory' | 'Defeat' | 'Draw';
+
+/** Sample-based packs (sounds from lichess-org/lila, AGPLv3+, see public/sounds/lichess/README.md) */
+const SAMPLE_PACKS: Partial<Record<SoundPackId, string>> = {
+  'lichess-sfx': 'sfx',
+  'lichess-piano': 'piano',
+  'lichess-nes': 'nes',
+};
+
+export function isSamplePack(pack: SoundPackId): boolean {
+  return Boolean(SAMPLE_PACKS[pack]);
+}
+
 class AudioVfxService {
   private ctx: AudioContext | null = null;
   private unlocked = false;
+  private buffers = new Map<string, AudioBuffer | null>();
+  private loading = new Map<string, Promise<AudioBuffer | null>>();
 
   public unlock = () => {
     if (typeof window === 'undefined') return;
@@ -17,6 +44,71 @@ class AudioVfxService {
     }
     this.unlocked = true;
   };
+
+  // ---------- Sample playback (Lichess sound sets) ----------
+
+  private sampleUrl(folder: string, name: SampleName): string {
+    const base = import.meta.env.BASE_URL || '/';
+    return `${base}sounds/lichess/${folder}/${name}.mp3`;
+  }
+
+  private loadSample(url: string): Promise<AudioBuffer | null> {
+    if (this.buffers.has(url)) return Promise.resolve(this.buffers.get(url) ?? null);
+    const pending = this.loading.get(url);
+    if (pending) return pending;
+    const p = (async () => {
+      try {
+        this.unlock();
+        if (!this.ctx) return null;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.arrayBuffer();
+        const buf = await this.ctx.decodeAudioData(data);
+        this.buffers.set(url, buf);
+        return buf;
+      } catch {
+        this.buffers.set(url, null);
+        return null;
+      } finally {
+        this.loading.delete(url);
+      }
+    })();
+    this.loading.set(url, p);
+    return p;
+  }
+
+  /** Warm up the sample cache for a pack so the first move sound has no delay. */
+  public preload(pack: SoundPackId) {
+    const folder = SAMPLE_PACKS[pack];
+    if (!folder || typeof window === 'undefined') return;
+    (['Move', 'Capture', 'Check', 'GenericNotify'] as SampleName[]).forEach((n) => {
+      void this.loadSample(this.sampleUrl(folder, n));
+    });
+  }
+
+  private playSample(pack: SoundPackId, name: SampleName, volume: number): boolean {
+    const folder = SAMPLE_PACKS[pack];
+    if (!folder) return false;
+    this.unlock();
+    const url = this.sampleUrl(folder, name);
+    const start = (buf: AudioBuffer | null) => {
+      if (!buf || !this.ctx) return;
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      const src = this.ctx.createBufferSource();
+      const gain = this.ctx.createGain();
+      gain.gain.value = Math.max(0, Math.min(1, volume));
+      src.buffer = buf;
+      src.connect(gain);
+      gain.connect(this.ctx.destination);
+      src.start();
+    };
+    const cached = this.buffers.get(url);
+    if (cached !== undefined) start(cached);
+    else void this.loadSample(url).then(start);
+    return true;
+  }
+
+  // ---------- Synth fallback (legacy packs) ----------
 
   private playTone(
     freq: number,
@@ -46,8 +138,11 @@ class AudioVfxService {
     osc.stop(now + durationSec + 0.02);
   }
 
+  // ---------- Public API ----------
+
   public playMove(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (this.playSample(pack, 'Move', volume)) return;
     this.unlock();
     const v = volume * 0.25;
     if (pack === 'tactical-wood') {
@@ -62,6 +157,7 @@ class AudioVfxService {
 
   public playCapture(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (this.playSample(pack, 'Capture', volume)) return;
     this.unlock();
     const v = volume * 0.3;
     if (pack === 'tactical-wood') {
@@ -76,6 +172,7 @@ class AudioVfxService {
 
   public playCheck(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (this.playSample(pack, 'Check', volume)) return;
     this.unlock();
     const v = volume * 0.28;
     this.playTone(620, 0.11, pack === 'retro-8bit' ? 'square' : 'triangle', v, 880);
@@ -84,6 +181,8 @@ class AudioVfxService {
 
   public playCheckmate(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    // Lichess plays the check sound on mate; the result sound follows from playGameEnd
+    if (this.playSample(pack, 'Check', volume)) return;
     this.unlock();
     const v = volume * 0.34;
     this.playTone(140, 0.38, 'sawtooth', v * 0.7, 45);
@@ -92,8 +191,26 @@ class AudioVfxService {
     this.playTone(783.99, 0.28, 'triangle', v * 0.9, 783.99, 0.25);
   }
 
+  /** Picks move / capture / check / mate sound for a move that was just played on `after`. */
+  public playMoveResult(pack: SoundPackId, volume: number, mv: MoveLike, after: PositionLike) {
+    if (after.isCheckmate()) this.playCheckmate(pack, volume);
+    else if (after.inCheck()) this.playCheck(pack, volume);
+    else if (mv.captured) this.playCapture(pack, volume);
+    else this.playMove(pack, volume);
+  }
+
+  public playGameEnd(pack: SoundPackId, volume: number, outcome: 'win' | 'loss' | 'draw') {
+    if (pack === 'muted' || volume <= 0) return;
+    const sample: SampleName = outcome === 'win' ? 'Victory' : outcome === 'loss' ? 'Defeat' : 'Draw';
+    if (this.playSample(pack, sample, volume)) return;
+    if (outcome === 'win') this.playLevelUp(pack, volume);
+    else if (outcome === 'loss') this.playError(pack, volume);
+    else this.playSuccess(pack, volume * 0.6);
+  }
+
   public playSuccess(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (this.playSample(pack, 'GenericNotify', volume)) return;
     this.unlock();
     const v = volume * 0.26;
     const type: OscillatorType = pack === 'retro-8bit' ? 'square' : 'sine';
@@ -105,13 +222,15 @@ class AudioVfxService {
   public playError(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
     this.unlock();
-    const v = volume * 0.24;
-    this.playTone(210, 0.14, 'sawtooth', v, 145);
-    this.playTone(155, 0.18, 'sawtooth', v * 0.85, 110, 0.09);
+    // Soft, short "wrong" cue (Lichess' own error sample is not freely licensed)
+    const v = volume * (isSamplePack(pack) ? 0.16 : 0.24);
+    this.playTone(210, 0.14, isSamplePack(pack) ? 'triangle' : 'sawtooth', v, 145);
+    this.playTone(155, 0.18, isSamplePack(pack) ? 'triangle' : 'sawtooth', v * 0.85, 110, 0.09);
   }
 
   public playLevelUp(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (this.playSample(pack, 'Victory', volume)) return;
     this.unlock();
     const v = volume * 0.3;
     [523.25, 659.25, 783.99, 1046.5].forEach((f, idx) => {
@@ -121,6 +240,7 @@ class AudioVfxService {
 
   public playTick(pack: SoundPackId, volume: number) {
     if (pack === 'muted' || volume <= 0) return;
+    if (this.playSample(pack, 'LowTime', volume)) return;
     this.unlock();
     this.playTone(940, 0.035, 'sine', volume * 0.14, 720);
   }

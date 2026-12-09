@@ -297,6 +297,11 @@ export const LabyrinthPage: React.FC = () => {
     return false;
   };
 
+  // Puzzle rooms: solver = side not to move in the stored puzzle FEN; minigames are always White
+  const labSolverColor: 'w' | 'b' = roomPuzzle && activeRoom && !activeRoom.type.startsWith('minigame')
+    ? roomPuzzle.fen.split(' ')[1] === 'b' ? 'w' : 'b'
+    : 'w';
+
   if (!profile) return null;
 
   const currentNode = activeRun?.nodes.find((n) => n.id === activeRun.currentNodeId);
@@ -443,7 +448,8 @@ export const LabyrinthPage: React.FC = () => {
                 <div className="cq-board-workspace">
                   <ChessBoard2D
                     fen={roomFen}
-                    orientation={roomFen.split(' ')[1] === 'b' ? 'b' : 'w'}
+                    orientation={labSolverColor}
+                    movableColor={labSolverColor}
                     pieceSet={profile.settings.pieceSet}
                     highlightSquare={xrayHintSq || (activeRoom.type === 'minigame_knight' ? knightTargetSq : null)}
                     onMoveAttempt={handleRoomMove}

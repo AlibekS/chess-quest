@@ -63,6 +63,7 @@ export const LessonsPage: React.FC = () => {
   const [examIdx, setExamIdx] = useState(0);
   const [examCorrect, setExamCorrect] = useState(0);
   const [examFen, setExamFen] = useState('');
+  const [examLocked, setExamLocked] = useState(false);
   const [examCursor, setExamCursor] = useState(1);
   const examChessRef = useRef(new Chess());
 
@@ -201,7 +202,7 @@ export const LessonsPage: React.FC = () => {
     const uci = `${mv.from}${mv.to}${mv.promotion || ''}`;
     if (uci === expected || practiceChessRef.current.isCheckmate()) {
       setPracticeFen(practiceChessRef.current.fen());
-      audioVfx.playMove(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
+      audioVfx.playMove(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
       const nextIdx = practiceCursor + 1;
       if (nextIdx >= practicePuzzle.moves.length || practiceChessRef.current.isCheckmate()) {
         const nextCnt = practiceSolvedCount + 1;
@@ -221,7 +222,7 @@ export const LessonsPage: React.FC = () => {
       return true;
     }
     practiceChessRef.current.undo();
-    audioVfx.playError(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
+    audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
     return false;
   };
 
@@ -301,7 +302,7 @@ export const LessonsPage: React.FC = () => {
 
   const handleExamMove = (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
     const p = examPuzzles[examIdx];
-    if (!p) return false;
+    if (!p || examLocked) return false;
     const expected = p.moves[examCursor];
     const mv = examChessRef.current.move({ from, to, promotion: promo });
     if (!mv) return false;
@@ -310,8 +311,12 @@ export const LessonsPage: React.FC = () => {
       setExamFen(examChessRef.current.fen());
       const next = examCursor + 1;
       if (next >= p.moves.length || examChessRef.current.isCheckmate()) {
-        audioVfx.playSuccess(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
-        setTimeout(() => advanceExam(true), 320);
+        audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
+        setExamLocked(true);
+        setTimeout(() => {
+          setExamLocked(false);
+          advanceExam(true);
+        }, 320);
       } else {
         setExamCursor(next + 1);
         setTimeout(() => {
@@ -324,8 +329,13 @@ export const LessonsPage: React.FC = () => {
       }
       return true;
     }
-    audioVfx.playError(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
-    setTimeout(() => advanceExam(false), 320);
+    examChessRef.current.undo();
+    audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
+    setExamLocked(true);
+    setTimeout(() => {
+      setExamLocked(false);
+      advanceExam(false);
+    }, 320);
     return false;
   };
 
@@ -389,7 +399,8 @@ export const LessonsPage: React.FC = () => {
   // Exam Overlay
   if (examStep && examPuzzles.length > 0) {
     const p = examPuzzles[examIdx];
-    const turn = examFen.split(' ')[1] === 'b' ? 'b' : 'w';
+    // Solver = side NOT to move in the stored puzzle FEN (moves[0] is the opponent's setup move)
+    const turn: 'w' | 'b' = p ? (p.fen.split(' ')[1] === 'b' ? 'w' : 'b') : examFen.split(' ')[1] === 'b' ? 'b' : 'w';
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div className="cq-section-head">
@@ -408,6 +419,8 @@ export const LessonsPage: React.FC = () => {
           <ChessBoard2D
             fen={examFen}
             orientation={turn}
+            movableColor={turn}
+            interactive={!examLocked}
             pieceSet={profile.settings.pieceSet}
             onMoveAttempt={handleExamMove}
           />
@@ -535,7 +548,8 @@ export const LessonsPage: React.FC = () => {
           <div className="cq-board-workspace">
             <ChessBoard2D
               fen={practiceFen}
-              orientation={practiceFen.split(' ')[1] === 'b' ? 'b' : 'w'}
+              orientation={practicePuzzle ? (practicePuzzle.fen.split(' ')[1] === 'b' ? 'w' : 'b') : 'w'}
+              movableColor={practicePuzzle ? (practicePuzzle.fen.split(' ')[1] === 'b' ? 'w' : 'b') : undefined}
               pieceSet={profile.settings.pieceSet}
               onMoveAttempt={handlePracticeMove}
             />

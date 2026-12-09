@@ -11,7 +11,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icons/*.png', 'assets/characters/*.webp', 'stockfish/*'],
+      includeAssets: ['icons/*.png', 'assets/characters/*.webp', 'stockfish/*', 'sounds/**/*.mp3'],
       manifest: {
         name: 'ChessQuest — Геймифицированная шахматная арена',
         short_name: 'ChessQuest',
@@ -38,7 +38,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,wasm}'],
+        globPatterns: ['**/*.{js,css,html,ico,png,svg,webp,wasm,mp3}'],
         globIgnores: ['**/data/puzzles/shard-*.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         runtimeCaching: [

@@ -27,7 +27,7 @@ import {
 } from '../modules/puzzles/glicko2';
 import { computePuzzleCoins, computePuzzleXp } from '../modules/economy/EconomyEngine';
 import { ChessBoard2D } from '../components/board/ChessBoard2D';
-import { stockfishClient } from '../workers/stockfishClient';
+import { stockfishClient, tryApplyUci } from '../workers/stockfishClient';
 import { audioVfx } from '../services/audioVfxService';
 import { getMentorById } from '../data/characters';
 
@@ -60,6 +60,8 @@ export const PuzzlesPage: React.FC = () => {
   const [playerColorFilter, setPlayerColorFilter] = useState<'any' | 'w' | 'b'>('any');
 
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
+  const puzzleRef = useRef<Puzzle | null>(null);
+  puzzleRef.current = puzzle;
   const [nextPreloaded, setNextPreloaded] = useState<Puzzle | null>(null);
   const [fen, setFen] = useState('rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1');
   const [orientation, setOrientation] = useState<'w' | 'b'>('w');
@@ -83,6 +85,8 @@ export const PuzzlesPage: React.FC = () => {
   const puzzleStartRef = useRef<number>(Date.now());
   const chessRef = useRef(new Chess());
   const failedThisPuzzleRef = useRef(false);
+  // Blocks a second move while Stockfish verifies an alternative solution
+  const verifyingRef = useRef(false);
 
   const overallRating = useLiveQuery(
     () => (profile ? db.skillRatings.get(`${profile.id}:overall`) : undefined),
@@ -394,7 +398,7 @@ export const PuzzlesPage: React.FC = () => {
     }
 
     const expected = puzzle.moves[moveCursor];
-    if (!expected) return false;
+    if (!expected || verifyingRef.current) return false;
 
     const testChess = new Chess(chessRef.current.fen());
     let playedMv;
@@ -406,29 +410,38 @@ export const PuzzlesPage: React.FC = () => {
     if (!playedMv) return false;
 
     const playedUci = `${playedMv.from}${playedMv.to}${playedMv.promotion || ''}`;
-    const pack = profile?.settings.soundPack ?? 'tactical-wood';
+    const pack = profile?.settings.soundPack ?? 'lichess-sfx';
     const vol = profile?.settings.soundVolume ?? 0.7;
 
     let isCorrect = playedUci === expected;
-    // Allow any checkmate or equivalent crushing win via Stockfish check!
-    if (!isCorrect && (testChess.isCheckmate() || puzzle.themes.some((t) => t.startsWith('mate')))) {
-      if (testChess.isCheckmate()) {
-        isCorrect = true;
-      } else {
-        isCorrect = await stockfishClient.verifyAlternativePuzzleMove(testChess.fen(), 450);
+    const puzzleAtMove = puzzle;
+    verifyingRef.current = true;
+    try {
+      // Allow any checkmate or equivalent crushing win via Stockfish check!
+      if (!isCorrect && (testChess.isCheckmate() || puzzle.themes.some((t) => t.startsWith('mate')))) {
+        if (testChess.isCheckmate()) {
+          isCorrect = true;
+        } else {
+          isCorrect = await stockfishClient.verifyAlternativePuzzleMove(testChess.fen(), 450);
+        }
+      } else if (!isCorrect && moveCursor === puzzle.moves.length - 1) {
+        // Final move check via Stockfish for alternative winning move
+        const altOk = await stockfishClient.verifyAlternativePuzzleMove(testChess.fen(), 500);
+        if (altOk) isCorrect = true;
       }
-    } else if (!isCorrect && moveCursor === puzzle.moves.length - 1) {
-      // Final move check via Stockfish for alternative winning move
-      const altOk = await stockfishClient.verifyAlternativePuzzleMove(testChess.fen(), 500);
-      if (altOk) isCorrect = true;
+    } catch {
+      // engine failure: keep the strict answer
+    } finally {
+      verifyingRef.current = false;
     }
+    // The puzzle may have changed (timer, skip) while Stockfish was thinking
+    if (puzzleRef.current !== puzzleAtMove) return false;
 
     if (isCorrect) {
       chessRef.current = testChess;
       setFen(testChess.fen());
       setLastMove({ from: playedMv.from, to: playedMv.to });
-      if (playedMv.captured) audioVfx.playCapture(pack, vol);
-      else audioVfx.playMove(pack, vol);
+      audioVfx.playMoveResult(pack, vol, playedMv, testChess);
 
       const nextIdx = moveCursor + 1;
       if (nextIdx >= puzzle.moves.length || testChess.isCheckmate()) {
@@ -453,16 +466,12 @@ export const PuzzlesPage: React.FC = () => {
         setMoveCursor(nextIdx + 1);
         setTimeout(() => {
           const reply = puzzle.moves[nextIdx];
-          if (!reply) return;
-          const m = chessRef.current.move({
-            from: reply.slice(0, 2),
-            to: reply.slice(2, 4),
-            promotion: reply[4],
-          });
+          if (!reply || puzzleRef.current !== puzzleAtMove) return;
+          const m = tryApplyUci(chessRef.current, reply);
           if (m) {
             setFen(chessRef.current.fen());
             setLastMove({ from: m.from, to: m.to });
-            audioVfx.playMove(pack, vol);
+            audioVfx.playMoveResult(pack, vol, m, chessRef.current);
           }
         }, 260);
       }
@@ -503,11 +512,11 @@ export const PuzzlesPage: React.FC = () => {
 
     if (matched) {
       setPuzzleStatus('solved');
-      audioVfx.playSuccess(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
+      audioVfx.playSuccess(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
       await recordOutcome(true);
     } else {
       setPuzzleStatus('failed');
-      audioVfx.playError(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
+      audioVfx.playError(profile?.settings.soundPack ?? 'lichess-sfx', profile?.settings.soundVolume ?? 0.7);
       await recordOutcome(false);
     }
   };
@@ -751,6 +760,7 @@ export const PuzzlesPage: React.FC = () => {
           <ChessBoard2D
             fen={fen}
             orientation={orientation}
+            movableColor={mode === 'deep_calc' ? undefined : orientation}
             interactive={puzzleStatus === 'solving'}
             pieceSet={profile.settings.pieceSet}
             moveEffect={profile.settings.moveEffect}

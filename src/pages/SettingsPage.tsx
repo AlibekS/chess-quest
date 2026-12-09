@@ -164,7 +164,10 @@ export const SettingsPage: React.FC = () => {
               value={profile.settings.soundPack}
               onChange={(e) => updateSettings({ soundPack: e.target.value as SoundPackId })}
             >
-              <option value="tactical-wood">Деревянная доска (Турнирный)</option>
+              <option value="lichess-sfx">Lichess SFX (рекомендуется)</option>
+              <option value="lichess-piano">Lichess Piano</option>
+              <option value="lichess-nes">Lichess NES (8-бит)</option>
+              <option value="tactical-wood">Деревянная доска (синтез)</option>
               <option value="crystal-synth">Кристальный синтезатор</option>
               <option value="retro-8bit">8-бит Аркада</option>
               <option value="muted">Без звука</option>

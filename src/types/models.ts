@@ -24,7 +24,14 @@ export type BoardStyleId =
   | 'arcade';
 
 export type MoveEffectId = 'sparks' | 'neon-pulse' | 'frost-shatter' | 'royal-gold';
-export type SoundPackId = 'tactical-wood' | 'crystal-synth' | 'retro-8bit' | 'muted';
+export type SoundPackId =
+  | 'lichess-sfx'
+  | 'lichess-piano'
+  | 'lichess-nes'
+  | 'tactical-wood'
+  | 'crystal-synth'
+  | 'retro-8bit'
+  | 'muted';
 export type VideoPlayerMode = 'embed' | 'youtube_tab' | 'html5';
 
 export type SkillAxisId =
@@ -57,6 +64,8 @@ export interface UserSettings {
   enablePremoves: boolean;
   confirmTouchMoves: boolean;
   geminiApiKey?: string;
+  /** Set once the legacy default synth pack was switched to the Lichess sample pack */
+  soundPackMigratedV2?: boolean;
   githubGistToken?: string;
   githubGistId?: string;
   lastSyncAt?: number;

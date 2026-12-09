@@ -9,6 +9,27 @@ export interface BoardArrow {
   color?: string;
 }
 
+/** Lichess-style user annotation brushes: RMB = green, Shift = red, Alt/Ctrl = blue, Shift+Alt = yellow */
+const BRUSHES = {
+  green: '#15781b',
+  red: '#882020',
+  blue: '#003088',
+  yellow: '#e68f00',
+} as const;
+
+function brushFromEvent(e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): string {
+  const alt = e.altKey || e.ctrlKey || e.metaKey;
+  if (e.shiftKey && alt) return BRUSHES.yellow;
+  if (e.shiftKey) return BRUSHES.red;
+  if (alt) return BRUSHES.blue;
+  return BRUSHES.green;
+}
+
+interface SquareMark {
+  sq: string;
+  color: string;
+}
+
 interface ChessBoard2DProps {
   fen: string;
   orientation?: 'w' | 'b';
@@ -22,6 +43,8 @@ interface ChessBoard2DProps {
   highlightSquare?: string | null;
   hintSquares?: string[];
   allowDrawArrows?: boolean;
+  /** Only pieces of this colour may be moved (e.g. the puzzle solver's side). Blocks moving the opponent's pieces while their reply is pending. */
+  movableColor?: 'w' | 'b';
   onMoveAttempt?: (from: string, to: string, promotion?: 'q' | 'r' | 'b' | 'n') => boolean | Promise<boolean>;
 }
 
@@ -63,6 +86,7 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
   highlightSquare = null,
   hintSquares = [],
   allowDrawArrows = true,
+  movableColor,
   onMoveAttempt,
 }) => {
   const gridRef = useRef<HTMLDivElement>(null);
@@ -73,8 +97,16 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [pendingPromo, setPendingPromo] = useState<{ from: string; to: string; color: 'w' | 'b' } | null>(null);
   const [userArrows, setUserArrows] = useState<BoardArrow[]>([]);
-  const [arrowStartSq, setArrowStartSq] = useState<string | null>(null);
+  const [userMarks, setUserMarks] = useState<SquareMark[]>([]);
+  const [arrowDraft, setArrowDraft] = useState<{ from: string; to: string | null; color: string } | null>(null);
   const [touchArrowMode, setTouchArrowMode] = useState(false);
+  // Was the square already selected before this pointerdown? (click again = deselect, like Lichess)
+  const reselectRef = useRef<string | null>(null);
+  const isCoarsePointer = useMemo(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches,
+    []
+  );
+  const dragMovedRef = useRef(false);
 
   // Drag + iPhone 14 Touch Loupe state
   const [dragState, setDragState] = useState<{
@@ -113,12 +145,27 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
     return null;
   }, [chess, inCheck, turn]);
 
-  // Clear selection/user arrows when position changes
+  // Clear selection/user annotations when position changes
   useEffect(() => {
     setSelectedSquare(null);
     setUserArrows([]);
+    setUserMarks([]);
+    setArrowDraft(null);
     setPendingPromo(null);
   }, [fen]);
+
+  // Drop selection if the board becomes non-interactive (e.g. opponent's turn)
+  useEffect(() => {
+    if (!interactive) {
+      setSelectedSquare(null);
+      setDragState(null);
+    }
+  }, [interactive]);
+
+  const clearAnnotations = () => {
+    setUserArrows((prev) => (prev.length ? [] : prev));
+    setUserMarks((prev) => (prev.length ? [] : prev));
+  };
 
   // Trigger particle/shockwave VFX when lastMove or checkmate updates
   useEffect(() => {
@@ -228,6 +275,7 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
 
   const tryExecuteMove = (from: string, to: string) => {
     if (!interactive || !onMoveAttempt || from === to) return false;
+    if (movableColor && turn !== movableColor) return false;
     const moves = chess.moves({ square: from as Square, verbose: true });
     const matching = moves.filter((m) => m.to === to);
     if (matching.length === 0) return false;
@@ -257,13 +305,18 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
   };
 
   const handlePointerDown = (e: React.PointerEvent, sq: string) => {
-    // Right click or touch arrow mode draws tactical calculation arrows
-    if (allowDrawArrows && (e.button === 2 || touchArrowMode)) {
+    // Right click or touch arrow mode draws arrows / circles (Lichess style)
+    if (allowDrawArrows && (e.button === 2 || (touchArrowMode && e.button === 0))) {
       e.preventDefault();
-      setArrowStartSq(sq);
+      setArrowDraft({ from: sq, to: sq, color: brushFromEvent(e) });
       return;
     }
-    if (!interactive || e.button !== 0) return;
+    if (e.button !== 0) return;
+
+    // Any left click on the board clears drawn arrows and circles, like on Lichess
+    clearAnnotations();
+
+    if (!interactive) return;
 
     const piece = chess.get(sq as Square);
 
@@ -273,7 +326,9 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
       return;
     }
 
-    if (piece && piece.color === turn) {
+    if (piece && piece.color === turn && (!movableColor || piece.color === movableColor)) {
+      reselectRef.current = selectedSquare === sq ? sq : null;
+      dragMovedRef.current = false;
       setSelectedSquare(sq);
       const isTouch = e.pointerType === 'touch';
       try {
@@ -295,8 +350,14 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
   };
 
   const handlePointerMove = (e: React.PointerEvent) => {
+    if (arrowDraft) {
+      const over = getSquareFromPoint(e.clientX, e.clientY);
+      if (over !== arrowDraft.to) setArrowDraft((prev) => (prev ? { ...prev, to: over } : prev));
+      return;
+    }
     if (!dragState) return;
     const hoverSquare = getSquareFromPoint(e.clientX, e.clientY);
+    if (hoverSquare !== dragState.from) dragMovedRef.current = true;
     setDragState((prev) =>
       prev
         ? {
@@ -310,16 +371,25 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
-    if (arrowStartSq && (e.button === 2 || touchArrowMode)) {
+    if (arrowDraft) {
+      const draft = arrowDraft;
+      setArrowDraft(null);
       const endSq = getSquareFromPoint(e.clientX, e.clientY);
-      if (endSq && endSq !== arrowStartSq) {
+      if (!endSq) return;
+      if (endSq === draft.from) {
+        // Single-square right click toggles a circle
+        setUserMarks((prev) => {
+          const existing = prev.find((m) => m.sq === endSq);
+          const rest = prev.filter((m) => m.sq !== endSq);
+          return existing && existing.color === draft.color ? rest : [...rest, { sq: endSq, color: draft.color }];
+        });
+      } else {
         setUserArrows((prev) => {
-          const exists = prev.some((a) => a.from === arrowStartSq && a.to === endSq);
-          if (exists) return prev.filter((a) => !(a.from === arrowStartSq && a.to === endSq));
-          return [...prev, { from: arrowStartSq, to: endSq, color: '#14d9c4' }];
+          const existing = prev.find((a) => a.from === draft.from && a.to === endSq);
+          const rest = prev.filter((a) => !(a.from === draft.from && a.to === endSq));
+          return existing && existing.color === draft.color ? rest : [...rest, { from: draft.from, to: endSq, color: draft.color }];
         });
       }
-      setArrowStartSq(null);
       return;
     }
 
@@ -327,13 +397,23 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
     const targetSq = getSquareFromPoint(e.clientX, e.clientY);
     if (targetSq && targetSq !== dragState.from) {
       tryExecuteMove(dragState.from, targetSq);
+    } else if (!dragMovedRef.current && reselectRef.current === dragState.from) {
+      // Clicked the already-selected piece again: deselect
+      setSelectedSquare(null);
     }
+    reselectRef.current = null;
     setDragState(null);
   };
 
   const displayRanks = orientation === 'w' ? RANKS : [...RANKS].reverse();
   const displayFiles = orientation === 'w' ? FILES : [...FILES].reverse();
-  const allArrows = [...arrows, ...userArrows];
+  const draftArrow =
+    arrowDraft && arrowDraft.to && arrowDraft.to !== arrowDraft.from
+      ? [{ from: arrowDraft.from, to: arrowDraft.to, color: arrowDraft.color }]
+      : [];
+  const allArrows = [...arrows, ...userArrows, ...draftArrow];
+  const allMarks =
+    arrowDraft && arrowDraft.to === arrowDraft.from ? [...userMarks, { sq: arrowDraft.from, color: arrowDraft.color }] : userMarks;
 
   return (
     <div style={{ width: '100%' }}>
@@ -344,7 +424,7 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
         onPointerUp={handlePointerUp}
         onPointerCancel={() => {
           setDragState(null);
-          setArrowStartSq(null);
+          setArrowDraft(null);
         }}
       >
         <div className="chess-board-grid" ref={gridRef} data-testid="chess-board-grid">
@@ -368,13 +448,14 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
                   className={`chess-square ${isLight ? 'light' : 'dark'} ${blindfoldHidden ? 'blindfold-hidden' : ''}`}
                   onPointerDown={(e) => handlePointerDown(e, sq)}
                   style={{
-                    backgroundColor: isSelected
-                      ? 'var(--board-selected)'
+                    // Tint the square instead of replacing its colour: a translucent colour on its own
+                    // was blended with the dark frame behind the grid and looked muddy/too dark.
+                    backgroundImage: isSelected
+                      ? 'linear-gradient(var(--board-selected), var(--board-selected))'
                       : isLast
-                        ? 'var(--board-last-move)'
+                        ? 'linear-gradient(var(--board-last-move), var(--board-last-move))'
                         : undefined,
-                    outline: isDragHover && dragState ? '3px solid var(--accent-primary)' : undefined,
-                    outlineOffset: '-3px',
+                    boxShadow: isDragHover && dragState && dragState.hoverSquare !== dragState.from ? 'inset 0 0 0 3px rgba(255, 255, 255, 0.65)' : undefined,
                   }}
                 >
                   {isKingCheck && (
@@ -419,7 +500,7 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
                         width: '28%',
                         height: '28%',
                         borderRadius: '50%',
-                        background: 'rgba(15, 23, 42, 0.34)',
+                        background: 'var(--board-move-dest)',
                         pointerEvents: 'none',
                       }}
                     />
@@ -430,7 +511,7 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
                         position: 'absolute',
                         inset: 3,
                         borderRadius: '50%',
-                        border: '4px solid rgba(20, 217, 196, 0.68)',
+                        background: 'radial-gradient(transparent 0%, transparent 79%, var(--board-move-dest) 80%)',
                         pointerEvents: 'none',
                       }}
                     />
@@ -474,8 +555,8 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
             })
           )}
 
-          {/* Arrows SVG Layer */}
-          {allArrows.length > 0 && (
+          {/* Arrows & circles SVG layer */}
+          {(allArrows.length > 0 || allMarks.length > 0) && (
             <svg
               viewBox="0 0 100 100"
               style={{
@@ -488,22 +569,44 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
               }}
             >
               <defs>
-                <marker id="cq-arrow-head" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
-                  <polygon points="0 0, 4 2, 0 4" fill="rgba(245, 176, 65, 0.9)" />
-                </marker>
-                <marker id="cq-arrow-cyan" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
-                  <polygon points="0 0, 4 2, 0 4" fill="rgba(20, 217, 196, 0.9)" />
-                </marker>
+                {Array.from(new Set(allArrows.map((a) => a.color ?? '#f5b041'))).map((c) => (
+                  <marker
+                    key={c}
+                    id={`cq-arrow-${c.replace(/[^a-z0-9]/gi, '')}`}
+                    markerWidth="4"
+                    markerHeight="4"
+                    refX="2.05"
+                    refY="2"
+                    orient="auto"
+                  >
+                    <path d="M0,0 V4 L3,2 Z" fill={c} />
+                  </marker>
+                ))}
               </defs>
+              {allMarks.map((m) => {
+                const c = squareCenterPct(m.sq, orientation);
+                return (
+                  <circle
+                    key={`mark-${m.sq}`}
+                    cx={c.x}
+                    cy={c.y}
+                    r={5.6}
+                    fill="none"
+                    stroke={m.color}
+                    strokeWidth={0.9}
+                    opacity={0.85}
+                  />
+                );
+              })}
               {allArrows.map((a, idx) => {
+                const color = a.color ?? '#f5b041';
                 const start = squareCenterPct(a.from, orientation);
                 const end = squareCenterPct(a.to, orientation);
                 const dx = end.x - start.x;
                 const dy = end.y - start.y;
                 const len = Math.hypot(dx, dy) || 1;
-                const ex = end.x - (dx / len) * 2.2;
-                const ey = end.y - (dy / len) * 2.2;
-                const isCyan = a.color === '#14d9c4';
+                const ex = end.x - (dx / len) * 3.4;
+                const ey = end.y - (dy / len) * 3.4;
                 return (
                   <line
                     key={`${a.from}-${a.to}-${idx}`}
@@ -511,11 +614,11 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
                     y1={start.y}
                     x2={ex}
                     y2={ey}
-                    stroke={a.color ?? 'rgba(245, 176, 65, 0.85)'}
+                    stroke={color}
                     strokeWidth="1.9"
                     strokeLinecap="round"
-                    markerEnd={isCyan ? 'url(#cq-arrow-cyan)' : 'url(#cq-arrow-head)'}
-                    opacity={0.88}
+                    markerEnd={`url(#cq-arrow-${color.replace(/[^a-z0-9]/gi, '')})`}
+                    opacity={0.8}
                   />
                 );
               })}
@@ -616,17 +719,17 @@ export const ChessBoard2D: React.FC<ChessBoard2DProps> = ({
         </div>
       )}
 
-      {allowDrawArrows && (
+      {allowDrawArrows && isCoarsePointer && (
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 8, gap: 8 }}>
           <button
             type="button"
             className={`cq-btn cq-btn-sm ${touchArrowMode ? 'cq-btn-primary' : ''}`}
             onClick={() => setTouchArrowMode((v) => !v)}
           >
-            {touchArrowMode ? 'Режим стрелок: ВКЛ' : 'Стрелки расчёта'}
+            {touchArrowMode ? 'Режим стрелок: ВКЛ' : 'Стрелки (для тача)'}
           </button>
-          {userArrows.length > 0 && (
-            <button type="button" className="cq-btn cq-btn-sm" onClick={() => setUserArrows([])}>
+          {touchArrowMode && (userArrows.length > 0 || userMarks.length > 0) && (
+            <button type="button" className="cq-btn cq-btn-sm" onClick={clearAnnotations}>
               Очистить стрелки
             </button>
           )}

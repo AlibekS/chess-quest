@@ -18,7 +18,7 @@ import { useAppStore } from '../store/useAppStore';
 import { SPAR_BOTS, type SparBotPersona } from '../data/characters';
 import type { GameRecord, SpacedRepetitionCard } from '../types/models';
 import { ChessBoard2D } from '../components/board/ChessBoard2D';
-import { stockfishClient } from '../workers/stockfishClient';
+import { stockfishClient, tryApplyUci } from '../workers/stockfishClient';
 import { analyzeCompletedGame, matchOpeningFromEco, type EcoEntry } from '../modules/diagnostic/MotifDetector';
 import { fetchRecentExternalGames, type ImportedGamePreview } from '../services/externalChessApi';
 import { audioVfx } from '../services/audioVfxService';
@@ -116,6 +116,19 @@ export const PlayArenaPage: React.FC = () => {
   const [reviewedGame, setReviewedGame] = useState<GameRecord | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const chessRef = useRef(new Chess());
+  // Mirrors of live-game state for async callbacks (engine replies, timers): avoids stale closures
+  const liveGameRef = useRef<GameRecord | null>(null);
+  const clocksRef = useRef({ w: 300_000, b: 300_000 });
+  const finishingRef = useRef(false);
+  const botBusyRef = useRef(false);
+  const setLive = (g: GameRecord | null) => {
+    liveGameRef.current = g;
+    setLiveGame(g);
+  };
+  const setClocks = (c: { w: number; b: number }) => {
+    clocksRef.current = c;
+    setClocksMs(c);
+  };
 
   // GM Guess state
   const [gmIdx, setGmIdx] = useState(0);
@@ -157,29 +170,49 @@ export const PlayArenaPage: React.FC = () => {
     if (!liveGame || liveGame.status !== 'in_progress') return;
     let prevTs = Date.now();
     const id = setInterval(() => {
+      if (finishingRef.current) return;
       const now = Date.now();
       const dt = now - prevTs;
       prevTs = now;
       const t = chessRef.current.turn();
-      setClocksMs((prev) => {
-        const nextVal = Math.max(0, prev[t] - dt);
-        const upd = { ...prev, [t]: nextVal };
-        if (nextVal <= 0) {
-          finishLiveGame(t === 'w' ? '0-1' : '1-0', 'Время вышло');
-        }
-        return upd;
-      });
+      const nextVal = Math.max(0, clocksRef.current[t] - dt);
+      setClocks({ ...clocksRef.current, [t]: nextVal });
+      if (nextVal <= 0) {
+        void finishLiveGame(t === 'w' ? '0-1' : '1-0', 'Время вышло');
+      }
     }, 250);
     return () => clearInterval(id);
   }, [liveGame?.id, liveGame?.status]);
+
+  const soundFor = () => ({
+    pack: profile?.settings.soundPack ?? 'lichess-sfx',
+    vol: profile?.settings.soundVolume ?? 0.7,
+  });
+
+  const resultFromBoard = (): { result: '1-0' | '0-1' | '1/2-1/2'; termination: string } | null => {
+    const c = chessRef.current;
+    if (!c.isGameOver()) return null;
+    if (c.isCheckmate()) return { result: c.turn() === 'w' ? '0-1' : '1-0', termination: 'Мат' };
+    if (c.isStalemate()) return { result: '1/2-1/2', termination: 'Пат' };
+    if (c.isThreefoldRepetition()) return { result: '1/2-1/2', termination: 'Троекратное повторение' };
+    if (c.isInsufficientMaterial()) return { result: '1/2-1/2', termination: 'Недостаточно материала' };
+    return { result: '1/2-1/2', termination: 'Ничья (правило 50 ходов)' };
+  };
 
   const startSparGame = async (customStart?: { fen: string; color: 'w' | 'b'; baseSec: number; incSec: number; kind: 'spar' | 'time_trouble' }) => {
     if (!profile) return;
     const startFen = customStart?.fen ?? (START_POSITIONS.find((s) => s.id === startPosId)?.fen ?? START_POSITIONS[0].fen);
     const tc = customStart ? { label: `${customStart.baseSec}с+${customStart.incSec}`, baseSec: customStart.baseSec, incSec: customStart.incSec } : TIME_CONTROLS[tcIdx];
     const pColor = customStart?.color ?? playerColor;
-    const c = new Chess(startFen);
+    let c: Chess;
+    try {
+      c = new Chess(startFen);
+    } catch {
+      pushToast({ title: 'Некорректная стартовая позиция', kind: 'error' });
+      return;
+    }
     chessRef.current = c;
+    finishingRef.current = false;
 
     const clocks = { w: tc.baseSec * 1000, b: tc.baseSec * 1000 };
     const game: GameRecord = {
@@ -198,78 +231,103 @@ export const PlayArenaPage: React.FC = () => {
       ts: Date.now(),
     };
     await db.games.put(game);
-    setLiveGame(game);
     setReviewedGame(null);
     setFen(c.fen());
     setLastMove(null);
-    setClocksMs(clocks);
+    setClocks(clocks);
     setBotTaunt(selectedBot.taunts[0]);
-
-    if (c.turn() !== pColor) {
-      await botPlayTurn(game, clocks);
-    }
+    setLive(game);
+    // If the bot moves first, the watchdog effect below starts it.
   };
 
-  const botPlayTurn = async (game: GameRecord, clocks: { w: number; b: number }) => {
+  const botPlayTurn = async () => {
+    const game = liveGameRef.current;
+    if (!game || game.status !== 'in_progress' || finishingRef.current || botBusyRef.current) return;
     if (chessRef.current.isGameOver()) return;
     const bColor = game.playerColor === 'w' ? 'b' : 'w';
     if (chessRef.current.turn() !== bColor) return;
 
+    botBusyRef.current = true;
     setBotThinking(true);
+    const fenAtStart = chessRef.current.fen();
     try {
-      const res = await stockfishClient.getBotMove(chessRef.current.fen(), {
-        elo: game.botElo,
-        style: selectedBot.style,
-        movetimeMs: game.kind === 'time_trouble' ? 350 : 600,
-      });
-      if (!res.uci) return;
-      const mv = chessRef.current.move({
-        from: res.uci.slice(0, 2),
-        to: res.uci.slice(2, 4),
-        promotion: res.uci[4],
-      });
-      if (mv) {
-        const nextClocks = { ...clocks, [bColor]: clocks[bColor] + game.timeControl.incSec * 1000 };
-        setClocksMs(nextClocks);
-        setFen(chessRef.current.fen());
-        setLastMove({ from: mv.from, to: mv.to });
-        audioVfx.playMove(profile?.settings.soundPack ?? 'tactical-wood', profile?.settings.soundVolume ?? 0.7);
-        const upd = { ...game, pgn: chessRef.current.pgn(), fen: chessRef.current.fen(), clocksMs: nextClocks };
-        await db.games.put(upd);
-        setLiveGame(upd);
-
-        if (chessRef.current.isGameOver()) {
-          const result = chessRef.current.isCheckmate()
-            ? chessRef.current.turn() === 'w'
-              ? '0-1'
-              : '1-0'
-            : '1/2-1/2';
-          await finishLiveGame(result, chessRef.current.isCheckmate() ? 'Мат' : 'Ничья');
-        }
+      let res = { uci: '', evalWhiteCp: 0 };
+      try {
+        res = await stockfishClient.getBotMove(fenAtStart, {
+          elo: game.botElo,
+          style: selectedBot.style,
+          movetimeMs: game.kind === 'time_trouble' ? 350 : 600,
+        });
+      } catch {
+        // fall back below
       }
+      if (liveGameRef.current?.id !== game.id || finishingRef.current || chessRef.current.fen() !== fenAtStart) return;
+      let mv = tryApplyUci(chessRef.current, res.uci);
+      if (!mv) {
+        const legal = chessRef.current.moves({ verbose: true });
+        if (!legal.length) return;
+        const pick = legal[Math.floor(Math.random() * legal.length)];
+        mv = tryApplyUci(chessRef.current, `${pick.from}${pick.to}${pick.promotion ?? ''}`);
+      }
+      if (!mv) return;
+
+      const prev = clocksRef.current;
+      const nextClocks = { ...prev, [bColor]: prev[bColor] + game.timeControl.incSec * 1000 };
+      setClocks(nextClocks);
+      setFen(chessRef.current.fen());
+      setLastMove({ from: mv.from, to: mv.to });
+      const { pack, vol } = soundFor();
+      audioVfx.playMoveResult(pack, vol, mv, chessRef.current);
+      const upd = { ...game, pgn: chessRef.current.pgn(), fen: chessRef.current.fen(), clocksMs: nextClocks, lastMoveTs: Date.now() };
+      setLive(upd);
+      await db.games.put(upd);
+
+      const over = resultFromBoard();
+      if (over) await finishLiveGame(over.result, over.termination);
     } finally {
+      botBusyRef.current = false;
       setBotThinking(false);
     }
   };
 
+  // Watchdog: make the bot move whenever it is its turn and it is idle
+  useEffect(() => {
+    if (!liveGame || liveGame.status !== 'in_progress' || botThinking) return;
+    const bColor = liveGame.playerColor === 'w' ? 'b' : 'w';
+    if (chessRef.current.turn() !== bColor || chessRef.current.isGameOver()) return;
+    const t = setTimeout(() => {
+      void botPlayTurn();
+    }, 180);
+    return () => clearTimeout(t);
+  }, [liveGame?.id, liveGame?.status, fen, botThinking]);
+
   const finishLiveGame = async (result: '1-0' | '0-1' | '1/2-1/2', termination: string) => {
-    if (!liveGame || !profile || liveGame.status === 'completed') return;
+    const game = liveGameRef.current;
+    if (!game || !profile || game.status === 'completed' || finishingRef.current) return;
+    finishingRef.current = true;
     const completed: GameRecord = {
-      ...liveGame,
+      ...game,
       pgn: chessRef.current.pgn(),
       fen: chessRef.current.fen(),
-      clocksMs,
+      clocksMs: clocksRef.current,
       status: 'completed',
       result,
       termination,
     };
     await db.games.put(completed);
-    setLiveGame(null);
+    setLive(null);
     setReviewedGame(completed);
+    // Show the post-game review in the spar tab for both spar and time-trouble games
+    setTab('spar');
 
     const won =
       (completed.playerColor === 'w' && result === '1-0') ||
       (completed.playerColor === 'b' && result === '0-1');
+    const lost =
+      (completed.playerColor === 'w' && result === '0-1') ||
+      (completed.playerColor === 'b' && result === '1-0');
+    const { pack, vol } = soundFor();
+    audioVfx.playGameEnd(pack, vol, won ? 'win' : lost ? 'loss' : 'draw');
 
     await grantRewards({
       coins: won ? 35 : 15,
@@ -286,42 +344,28 @@ export const PlayArenaPage: React.FC = () => {
   };
 
   const handleSparMove = (from: string, to: string, promo?: 'q' | 'r' | 'b' | 'n') => {
-    if (!liveGame || botThinking || chessRef.current.turn() !== liveGame.playerColor) return false;
-    try {
-      const mv = chessRef.current.move({ from, to, promotion: promo });
-      if (!mv) return false;
-      const nextClocks = {
-        ...clocksMs,
-        [liveGame.playerColor]: clocksMs[liveGame.playerColor] + liveGame.timeControl.incSec * 1000,
-      };
-      setClocksMs(nextClocks);
-      setFen(chessRef.current.fen());
-      setLastMove({ from: mv.from, to: mv.to });
-      const pack = profile?.settings.soundPack ?? 'tactical-wood';
-      const vol = profile?.settings.soundVolume ?? 0.7;
-      if (chessRef.current.isCheckmate()) audioVfx.playCheckmate(pack, vol);
-      else if (chessRef.current.inCheck()) audioVfx.playCheck(pack, vol);
-      else if (mv.captured) audioVfx.playCapture(pack, vol);
-      else audioVfx.playMove(pack, vol);
+    const game = liveGameRef.current;
+    if (!game || finishingRef.current || botBusyRef.current || chessRef.current.turn() !== game.playerColor) return false;
+    const mv = tryApplyUci(chessRef.current, `${from}${to}${promo ?? ''}`);
+    if (!mv) return false;
+    const prev = clocksRef.current;
+    const nextClocks = {
+      ...prev,
+      [game.playerColor]: prev[game.playerColor] + game.timeControl.incSec * 1000,
+    };
+    setClocks(nextClocks);
+    setFen(chessRef.current.fen());
+    setLastMove({ from: mv.from, to: mv.to });
+    const { pack, vol } = soundFor();
+    audioVfx.playMoveResult(pack, vol, mv, chessRef.current);
 
-      const upd = { ...liveGame, pgn: chessRef.current.pgn(), fen: chessRef.current.fen(), clocksMs: nextClocks };
-      db.games.put(upd);
-      setLiveGame(upd);
+    const upd = { ...game, pgn: chessRef.current.pgn(), fen: chessRef.current.fen(), clocksMs: nextClocks, lastMoveTs: Date.now() };
+    setLive(upd);
+    void db.games.put(upd);
 
-      if (chessRef.current.isGameOver()) {
-        const result = chessRef.current.isCheckmate()
-          ? chessRef.current.turn() === 'w'
-            ? '0-1'
-            : '1-0'
-          : '1/2-1/2';
-        finishLiveGame(result, chessRef.current.isCheckmate() ? 'Мат' : 'Ничья');
-      } else {
-        setTimeout(() => botPlayTurn(upd, nextClocks), 180);
-      }
-      return true;
-    } catch {
-      return false;
-    }
+    const over = resultFromBoard();
+    if (over) void finishLiveGame(over.result, over.termination);
+    return true;
   };
 
   const handleAnalyzeGame = async (g: GameRecord) => {
@@ -506,6 +550,7 @@ export const PlayArenaPage: React.FC = () => {
               interactive={!botThinking && chessRef.current.turn() === liveGame.playerColor}
               pieceSet={profile.settings.pieceSet}
               moveEffect={profile.settings.moveEffect}
+              showCoordinates={profile.settings.showCoordinates}
               lastMove={lastMove}
               onMoveAttempt={handleSparMove}
             />
@@ -538,7 +583,11 @@ export const PlayArenaPage: React.FC = () => {
             <button
               type="button"
               className="cq-btn cq-btn-danger cq-btn-sm"
-              onClick={() => finishLiveGame(liveGame.playerColor === 'w' ? '0-1' : '1-0', 'Сдача')}
+              onClick={() => {
+                if (window.confirm('Сдаться и перейти к разбору?')) {
+                  void finishLiveGame(liveGame.playerColor === 'w' ? '0-1' : '1-0', 'Сдача');
+                }
+              }}
             >
               <Flag size={14} /> Сдаться и перейти к разбору
             </button>
